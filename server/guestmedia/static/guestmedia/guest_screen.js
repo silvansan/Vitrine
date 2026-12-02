@@ -23,6 +23,7 @@
   var firstIndex = 0;
   var scrollToIndex = null;
   var lastKey = '';
+  var lastHtml = '';
 
   var state = null;   // /api/state: set, guest, service
   var live = null;    // /api/live: control, requested, live, audio, …
@@ -199,7 +200,7 @@
         '<span class="num">' + n + '</span>' + '<span class="meta">' + h(label) + '</span>' +
         (isLive ? '<span class="badge">' + (cur.simulated ? 'PRACTICE' : 'ON SCREEN') + '</span>' : '') +
         (isPend ? '<span class="badge">SENDING…</span>' : '') +
-        (isLive && cur.duration_ms ? '<span class="bar" style="width:' + Math.min(100, 100 * cur.position_ms / cur.duration_ms) + '%"></span>' : '') +
+        (isLive && cur.duration_ms ? '<span class="bar" data-progress style="width:0"></span>' : '') +
         '</button>';
     });
     html += '</main>';
@@ -217,16 +218,23 @@
         if (rel < 0 || (sp.length && rel >= sp.length)) return; // outside the clip
         html += '<button type="button" data-act="seek" data-to="' + rel + '">' + h(m.label || fmt(m.t_ms)) + ' · ' + fmt(rel) + '</button>';
       });
-      html += '<div class="prog"><div class="track"><i style="width:' + (cur.duration_ms ? Math.min(100, 100 * cur.position_ms / cur.duration_ms) : 0) + '%"></i></div>' +
-        fmt(Math.max(0, (cur.duration_ms || 0) - (cur.position_ms || 0))) + ' left</div></div>';
+      html += '<div class="prog"><div class="track"><i data-progress style="width:0"></i></div>' +
+        '<span data-left></span></div></div>';
     }
 
     html += '<footer class="foot">' + pager(pages) +
       '<button type="button" class="clear" data-act="clear"' + (cur && (cur.asset_id || cur.pending_id) ? '' : ' disabled') + '>Back to the banner</button></footer>';
+    // Only redraw when something visible changed; the time and bars move in place. Redrawing
+    // every second made the page jump, restarted images and could swallow a tap.
+    if (html === lastHtml) { showProgress(cur); return; }
+    lastHtml = html;
     var old = root.querySelector('.grid');
     var keepLeft = old ? old.scrollLeft : 0;
+    var keepTop = window.scrollY;
     var key = list.map(function (a) { return a.item_id || a.id; }).join(',') + '|' + PER_PAGE;
     root.innerHTML = html;
+    if (Math.abs(window.scrollY - keepTop) > 1) window.scrollTo(0, keepTop);
+    showProgress(cur);
     var grid = root.querySelector('.grid');
     if (grid) {
       if (scrollToIndex != null) {
@@ -244,6 +252,13 @@
       syncPager();
     }
     lastKey = key;
+  }
+
+  function showProgress(cur) {
+    var pct = cur && cur.duration_ms ? Math.min(100, 100 * cur.position_ms / cur.duration_ms) : 0;
+    root.querySelectorAll('[data-progress]').forEach(function (el) { el.style.width = pct + '%'; });
+    var left = root.querySelector('[data-left]');
+    if (left && cur) left.textContent = fmt(Math.max(0, (cur.duration_ms || 0) - (cur.position_ms || 0))) + ' left';
   }
 
   function send(action, body) {

@@ -139,16 +139,29 @@
       body: JSON.stringify(body || {})
     }).then(checked).then(setState);
   }
+  var lastJson = '';
   function load() {
-    return fetch(api + 'state' + eventQuery).then(checked).then(setState);
+    return fetch(api + 'state' + eventQuery).then(checked).then(function (data) {
+      // The check every few seconds while files process: only redraw if something changed
+      // (a redraw closes previews, resets players and can move the page).
+      if (JSON.stringify(data) === lastJson || ui.dragging) {
+        clearTimeout(pollTimer);
+        if (ui.dragging || stillProcessing(state)) pollTimer = setTimeout(load, 5000);
+        return data;
+      }
+      return setState(data);
+    });
+  }
+  function stillProcessing(st) {
+    return !!st && st.set.concat(st.library).some(function (a) { return a.status === 'processing'; });
   }
   function setState(data) {
     if (data && data.ok === false) return data; // an error answer: the caller shows it
     state = data;
+    lastJson = JSON.stringify(data);
     render();
-    var busy = state.set.concat(state.library).some(function (a) { return a.status === 'processing'; });
     clearTimeout(pollTimer);
-    if (busy) pollTimer = setTimeout(load, 5000);
+    if (stillProcessing(state)) pollTimer = setTimeout(load, 5000);
   }
 
   function statusBadge(asset) {
