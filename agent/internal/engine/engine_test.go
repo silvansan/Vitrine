@@ -231,7 +231,8 @@ func TestClipStopsAtMarkOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	deadline = time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && fake.Active(2) != "Banner Sunday" {
+	// The mix switches first, the engine's status a moment later: wait for both.
+	for time.Now().Before(deadline) && (fake.Active(2) != "Banner Sunday" || e.Status().AssetID != 0) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if fake.Active(2) != "Banner Sunday" || e.Status().AssetID != 0 {
