@@ -26,6 +26,22 @@ type input struct {
 	Volume           float64
 	Fades            []string
 	lastTick         time.Time
+	// A fade in progress (with RealFades): from fadeFrom to Volume over fadeMs from fadeStart.
+	fadeFrom  float64
+	fadeStart time.Time
+	fadeMs    int
+}
+
+// volumeNow is what vMix reports: part-way through a fade when RealFades is on.
+func (in *input) volumeNow() float64 {
+	if in.fadeMs <= 0 {
+		return in.Volume
+	}
+	done := float64(time.Since(in.fadeStart).Milliseconds()) / float64(in.fadeMs)
+	if done >= 1 {
+		return in.Volume
+	}
+	return in.fadeFrom + (in.Volume-in.fadeFrom)*done
 }
 
 type Fake struct {
@@ -37,6 +53,8 @@ type Fake struct {
 	Verbose bool
 	// VideoDurationMs is the length the fake gives every .mp4.
 	VideoDurationMs int
+	// RealFades: SetVolumeFade takes its time, like vMix (otherwise it jumps to the end value).
+	RealFades bool
 }
 
 // New makes a fake with a banner (input 1) and a camera (input 2) on every mix.
@@ -124,7 +142,7 @@ func (f *Fake) Volume(title string) (float64, []string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if in := f.find(title); in != nil {
-		return in.Volume, append([]string{}, in.Fades...)
+		return in.volumeNow(), append([]string{}, in.Fades...)
 	}
 	return -1, nil
 }
@@ -158,6 +176,7 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if in != nil {
 			v, _ := strconv.ParseFloat(q.Get("Value"), 64)
 			in.Volume = v
+			in.fadeMs = 0
 		}
 	case "SetVolumeFade":
 		if in != nil {
@@ -167,6 +186,11 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if err != nil || len(parts) != 2 {
 				http.Error(w, "Input string was not in a correct format.", http.StatusInternalServerError)
 				return
+			}
+			if f.RealFades {
+				in.fadeFrom = in.volumeNow()
+				in.fadeStart = time.Now()
+				in.fadeMs, _ = strconv.Atoi(parts[1])
 			}
 			in.Volume = float64(v)
 			in.Fades = append(in.Fades, q.Get("Value"))
@@ -287,7 +311,7 @@ func (f *Fake) writeXML(w http.ResponseWriter) {
 			title = in.Title + " - " + parts[len(parts)-1]
 		}
 		root.Inputs = append(root.Inputs, xmlInput{Key: in.Key, Number: in.Number, Type: in.Type, Title: title, ShortTitle: in.Title,
-			State: state, Position: in.PosMs, Duration: in.DurMs, SelectedIndex: in.Selected, Volume: in.Volume, Text: title})
+			State: state, Position: in.PosMs, Duration: in.DurMs, SelectedIndex: in.Selected, Volume: in.volumeNow(), Text: title})
 	}
 	for n := 2; n <= 4; n++ {
 		root.Mixes = append(root.Mixes, xmlMix{Number: n, Active: f.active[n], Preview: 1})

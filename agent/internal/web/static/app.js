@@ -848,6 +848,8 @@
   // iPhones have no full-screen for pages: there the button doesn't show.
   function canFullscreen() {
     var d = document.documentElement;
+    if (ui.noFullscreen) return false;
+    if (document.fullscreenEnabled === false || document.webkitFullscreenEnabled === false) return false;
     return !!(d.requestFullscreen || d.webkitRequestFullscreen);
   }
   function isFullscreen() {
@@ -858,10 +860,22 @@
     if (isFullscreen()) {
       (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     } else {
+      // Safari on iPad can put a playing video in full screen instead of the page: pause the
+      // keep-awake video while asking (it restarts on the next tap or when full screen is on).
+      if (window.vitrineAwake) window.vitrineAwake.pause();
       var req = d.requestFullscreen || d.webkitRequestFullscreen;
-      var p = req.call(d, { navigationUI: 'hide' });
-      if (p && p.catch) p.catch(function () {});
+      var p;
+      try { p = req.call(d, { navigationUI: 'hide' }); } catch (err) { fullscreenRefused(); return; }
+      if (p && p.catch) p.catch(fullscreenRefused);
     }
+  }
+  // No full screen for pages here (iPhone, some iPads): offer "Add to home screen" instead,
+  // which opens the tablet view without the browser's bars.
+  function fullscreenRefused() {
+    ui.noFullscreen = true;
+    if (window.vitrineAwake) window.vitrineAwake.resume();
+    ui.installWhy = 'This browser can\u2019t show the page in full screen. Opened from the home screen, it has no browser bars.';
+    addToHomeScreen();
   }
   function fullscreenButton() {
     if (!canFullscreen()) return '';
@@ -984,12 +998,23 @@
       steps = '<ol><li>In Chrome or Edge, open the menu <strong>⋮</strong>.</li><li>Choose <strong>Cast, save and share → Create shortcut</strong> (Chrome) or <strong>Apps → Install this site as an app</strong> (Edge), and tick <em>Open as window</em>.</li></ol>';
     }
     return '<div class="overlay top" data-act="install-bg"><div class="sheet small install" role="dialog" aria-label="Add to home screen">' +
-      '<div class="sheet-head"><div><h2>Add Vitrine to the home screen</h2><div class="muted">One tap opens this tablet view, full screen.</div></div>' +
+      '<div class="sheet-head"><div><h2>Add Vitrine to the home screen</h2><div class="muted">' + h(ui.installWhy || 'One tap opens this tablet view, full screen.') + '</div></div>' +
       '<button type="button" class="icon-btn" data-act="install-close" aria-label="Close">✕</button></div>' + steps + '</div></div>';
   }
 
-  document.addEventListener('fullscreenchange', function () { render(); });
-  document.addEventListener('webkitfullscreenchange', function () { render(); });
+  function onFullscreenChange() {
+    var el = document.fullscreenElement || document.webkitFullscreenElement;
+    if (el && el.tagName === 'VIDEO') {
+      // The keep-awake video went full screen instead of the page (Safari): leave it.
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      fullscreenRefused();
+      return;
+    }
+    if (window.vitrineAwake) window.vitrineAwake.resume();
+    render();
+  }
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 
   function hasControl(setId) {
     var list = (S.status && S.status.controls) || [];
@@ -1019,7 +1044,7 @@
         break;
       case 'pair-new-close': ui.pairNew = null; render(); break;
       case 'install': addToHomeScreen(); break;
-      case 'install-close': ui.install = false; render(); break;
+      case 'install-close': ui.install = false; ui.installWhy = ''; render(); break;
       case 'tap': tap(tileFrom(data)); break;
       case 'resume': {
         var rt = tileFrom(data);
@@ -1283,7 +1308,17 @@
         video.loop = true;
         video.setAttribute('muted', '');
         video.setAttribute('playsinline', '');
+        video.setAttribute('webkit-playsinline', '');
+        video.setAttribute('disablepictureinpicture', '');
+        video.setAttribute('disableremoteplayback', '');
         video.setAttribute('aria-hidden', 'true');
+        video.tabIndex = -1;
+        // Never show it full screen (Safari on iPad can do that when the page asks for full screen).
+        video.addEventListener('webkitbeginfullscreen', function () {
+          try { video.webkitExitFullscreen(); } catch (err) { /* already out */ }
+          video.pause();
+          fullscreenRefused();
+        });
         video.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0.01;pointer-events:none;z-index:-1';
         document.body.appendChild(video);
       }
@@ -1300,10 +1335,16 @@
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible' && (!lock || lock.released)) request();
     });
+    var held = false;
     document.addEventListener('pointerdown', function () {
+      if (held) return;
       if (video && video.paused) useVideo();
       else if (!lock && !video) request();
     });
+    window.vitrineAwake = {
+      pause: function () { held = true; if (video) video.pause(); },
+      resume: function () { held = false; if (video && video.paused) useVideo(); }
+    };
     request();
   })();
 

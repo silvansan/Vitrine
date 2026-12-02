@@ -115,6 +115,8 @@ type Engine struct {
 	takeGen  int
 	outArmed int
 	outFired int
+	// fading: inputs (by name) whose volume we are fading, until when (see rememberVolume).
+	fading map[string]time.Time
 }
 
 // transitionList is what the companion offers, in vMix's function names. Only
@@ -413,11 +415,18 @@ func (e *Engine) volumeOf(name string) float64 {
 	return 100
 }
 
+// rememberVolume keeps an input's own volume (as set in vMix) to fade back up to. A volume
+// read while one of our fades is running is part-way (e.g. 30 of 100): it is ignored, or the
+// next file would only fade up to 30.
 func (e *Engine) rememberVolume(name string, v float64) {
 	if v <= 0 {
 		return
 	}
 	e.mu.Lock()
+	if until, ok := e.fading[name]; ok && time.Now().Before(until) {
+		e.mu.Unlock()
+		return
+	}
 	if e.slotVolume == nil {
 		e.slotVolume = map[string]float64{}
 	}
@@ -442,7 +451,13 @@ func fadeValue(v float64, ms int) string {
 
 // fadeTo fades an input's volume; if vMix refuses the fade, it sets the volume at once,
 // so the sound is never left at 0.
-func (e *Engine) fadeTo(ctx context.Context, input string, v float64, ms int) {
+func (e *Engine) fadeTo(ctx context.Context, input, name string, v float64, ms int) {
+	e.mu.Lock()
+	if e.fading == nil {
+		e.fading = map[string]time.Time{}
+	}
+	e.fading[name] = time.Now().Add(time.Duration(ms+400) * time.Millisecond)
+	e.mu.Unlock()
 	if err := e.VMix.Call(ctx, "SetVolumeFade", map[string]string{"Input": input, "Value": fadeValue(v, ms)}); err != nil {
 		log.Printf("vMix SetVolumeFade %s: %v; setting the volume directly", input, err)
 		_ = e.VMix.Call(ctx, "SetVolume", map[string]string{"Input": input, "Value": volumeText(v)})
@@ -465,7 +480,7 @@ func (e *Engine) soundIn(ctx context.Context, s store.Settings, in *vmix.Input, 
 		log.Printf("vMix AudioOn %s: %v", name, err)
 	}
 	if fadeMs > 0 {
-		e.fadeTo(ctx, in.Key, vol, fadeMs)
+		e.fadeTo(ctx, in.Key, name, vol, fadeMs)
 	}
 }
 
@@ -480,7 +495,7 @@ func (e *Engine) soundOut(ctx context.Context, s store.Settings, st *vmix.State,
 		}
 	}
 	if fadeMs > 0 {
-		e.fadeTo(ctx, name, 0, fadeMs)
+		e.fadeTo(ctx, name, name, 0, fadeMs)
 		return
 	}
 	_ = e.VMix.Call(ctx, "AudioOff", map[string]string{"Input": name})
@@ -1055,7 +1070,7 @@ func (e *Engine) PlayAudio(media *Media, startMs int) error {
 		}
 	}
 	if fade > 0 {
-		e.fadeTo(ctx, in.Key, e.volumeOf(name), fade) // already playing: a refused fade must not stop it
+		e.fadeTo(ctx, in.Key, name, e.volumeOf(name), fade) // already playing: a refused fade must not stop it
 	}
 	e.mu.Lock()
 	e.status.Audio = AudioLive{AssetID: media.ID, PositionMs: startMs, DurationMs: media.DurationMs}
@@ -1098,7 +1113,7 @@ func (e *Engine) StopAudio() error {
 				e.rememberVolume(s.InputAudio, in.Volume)
 			}
 		}
-		e.fadeTo(ctx, s.InputAudio, 0, s.AudioFadeMs)
+		e.fadeTo(ctx, s.InputAudio, s.InputAudio, 0, s.AudioFadeMs)
 		e.mu.Lock()
 		gen := e.audioGen
 		e.mu.Unlock()

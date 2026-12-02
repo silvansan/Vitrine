@@ -260,3 +260,33 @@ func TestFadeToVolumeWithDecimals(t *testing.T) {
 		t.Fatalf("the fade should go to the whole-number volume 85, got %v %v", vol, fades)
 	}
 }
+
+func TestAudioVolumeNotRememberedMidFade(t *testing.T) {
+	// Stopping an audio and starting the next one within the fade used to remember the
+	// part-way volume (e.g. 60) and only fade up to that from then on.
+	e, fake := setup(t)
+	fake.RealFades = true
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go e.Run(ctx)
+
+	song := &Media{ID: 2, Path: `C:\Vitrine\media\daniel\2-trip.mp4`, Kind: "audio", DurationMs: 20000}
+	for i := 0; i < 3; i++ {
+		if err := e.PlayAudio(song, 0); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(150 * time.Millisecond) // still fading in
+		if err := e.StopAudio(); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(120 * time.Millisecond) // still fading out
+	}
+	if err := e.PlayAudio(song, 0); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(700 * time.Millisecond)
+	name := e.Store.Settings().InputAudio
+	if vol, fades := fake.Volume(name); vol != 100 {
+		t.Fatalf("the audio should fade up to its full volume (100), got %v; fades %v", vol, fades)
+	}
+}
