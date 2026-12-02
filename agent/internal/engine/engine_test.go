@@ -291,3 +291,24 @@ func TestAudioVolumeNotRememberedMidFade(t *testing.T) {
 		t.Fatalf("the audio should fade up to its full volume (100), got %v; fades %v", vol, fades)
 	}
 }
+
+func TestClipToTheEndFades(t *testing.T) {
+	// A clip without a mark out (or one past the end) ends with the file: vMix pauses it on
+	// its last frame, and "fade" must still go back to the default input.
+	e, fake := setup(t)
+	fake.VideoDurationMs = 3000
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go e.Run(ctx)
+
+	if err := e.TakeClip(2, 0, Clip{EntryID: 9, Clip: true, InMs: 2950, AtEnd: "fade"}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(6 * time.Second)
+	for time.Now().Before(deadline) && (fake.Active(2) != "Banner Sunday" || e.Status().AssetID != 0) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if fake.Active(2) != "Banner Sunday" || e.Status().AssetID != 0 {
+		t.Fatalf("a fading clip that runs to the end should return to the default input (mix=%q)", fake.Active(2))
+	}
+}

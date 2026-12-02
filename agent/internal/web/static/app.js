@@ -764,6 +764,70 @@
     return html;
   }
 
+  /* Update the page in place: only what changed is touched, so the scroll position, images,
+     focus and a finger on a button stay as they are (instead of replacing the whole page). */
+  function morph(target, html) {
+    var next = document.createElement(target.tagName);
+    next.innerHTML = html;
+    morphChildren(target, next);
+  }
+  function morphSame(a, b) {
+    if (a.nodeType !== b.nodeType) return false;
+    if (a.nodeType !== 1) return true;
+    return a.tagName === b.tagName && (a.id || '') === (b.id || '') &&
+      a.getAttribute('data-key') === b.getAttribute('data-key');
+  }
+  function morphChildren(from, to) {
+    var a = from.firstChild;
+    var b = to.firstChild;
+    while (b) {
+      var nextB = b.nextSibling;
+      if (!a) {
+        from.appendChild(b);
+      } else if (!morphSame(a, b)) {
+        var nextA = a.nextSibling;
+        from.replaceChild(b, a);
+        a = nextA;
+      } else {
+        morphNode(a, b);
+        a = a.nextSibling;
+      }
+      b = nextB;
+    }
+    while (a) {
+      var gone = a;
+      a = a.nextSibling;
+      from.removeChild(gone);
+    }
+  }
+  function morphNode(a, b) {
+    if (a.nodeType !== 1) {
+      if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue;
+      return;
+    }
+    var i, attr;
+    for (i = 0; i < b.attributes.length; i++) {
+      attr = b.attributes[i];
+      if (a.getAttribute(attr.name) !== attr.value) a.setAttribute(attr.name, attr.value);
+    }
+    for (i = a.attributes.length - 1; i >= 0; i--) {
+      attr = a.attributes[i];
+      if (!b.hasAttribute(attr.name)) a.removeAttribute(attr.name);
+    }
+    var tag = a.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') {
+      // Never overwrite what someone is typing.
+      if (a !== document.activeElement) {
+        var value = tag === 'TEXTAREA' ? b.textContent : (b.getAttribute('value') || '');
+        if (a.value !== value) a.value = value;
+      }
+      a.checked = b.hasAttribute('checked');
+      if (tag === 'TEXTAREA') return;
+    }
+    if (tag === 'OPTION') a.selected = b.hasAttribute('selected');
+    morphChildren(a, b);
+  }
+
   function render() {
     if (!S.boot) return;
     if (ui.scrolling || drag) { ui.renderAfterScroll = true; return; } // don't redraw under a sliding finger
@@ -786,7 +850,7 @@
     var oldGrid = gridEl();
     var prevKey = oldGrid ? ui.renderedGridKey : null;
     var prevLeft = oldGrid ? oldGrid.scrollLeft : 0;
-    app.innerHTML = html;
+    morph(app, html);
     afterGridRender(prevKey, prevLeft);
     app.querySelectorAll('.chips').forEach(chipEdges);
     ui.renderedGridKey = ui.gridKey;
@@ -795,7 +859,8 @@
     });
     bindCueTrack();
     var form = document.getElementById('marker-form');
-    if (form) {
+    if (form && !form._bound) {
+      form._bound = true;
       var input = document.getElementById('marker-name');
       input.focus();
       form.addEventListener('submit', function (ev) {
@@ -1144,7 +1209,8 @@
 
   function bindCueTrack() {
     var track = document.getElementById('cue-track');
-    if (!track || !ui.cue) return;
+    if (!track || !ui.cue || track._bound) return;
+    track._bound = true;
     function setFrom(ev) {
       var rect = track.getBoundingClientRect();
       var frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
@@ -1226,6 +1292,8 @@
     } else if (prevKey === ui.gridKey) {
       grid.scrollLeft = prevLeft; // same files: stay where you were
     }
+    if (grid._bound) { syncPager(); return; } // the same strip, updated in place
+    grid._bound = true;
     grid.addEventListener('scroll', function () {
       ui.scrolling = Date.now();
       clearTimeout(ui.scrollTimer);

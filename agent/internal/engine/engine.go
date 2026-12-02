@@ -876,7 +876,7 @@ func (e *Engine) poll(ctx context.Context) bool {
 					// Between two polls: a timer stops it on the mark out, not up to 300 ms later.
 					e.outArmed = e.takeGen
 					gen := e.takeGen
-					time.AfterFunc(time.Duration(left-60)*time.Millisecond, func() { e.reachOut(gen) })
+					time.AfterFunc(time.Duration(left-60)*time.Millisecond, func() { e.reachOut(gen, false) })
 				}
 			}
 		}
@@ -912,11 +912,11 @@ func (e *Engine) poll(ctx context.Context) bool {
 		e.rememberPosition(live)
 	}
 	if outNow {
-		go e.reachOut(gen)
+		go e.reachOut(gen, false)
 	}
 	if ended && live.Clip && e.outFired != gen {
 		// A clip that runs to the end of the file does what it says at its end too.
-		go e.reachOut(gen)
+		go e.reachOut(gen, true)
 		return false
 	}
 	if ended {
@@ -943,10 +943,11 @@ func (e *Engine) poll(ctx context.Context) bool {
 }
 
 // reachOut runs a clip's end action once: hold its last frame, or fade back to the default input.
-func (e *Engine) reachOut(gen int) {
+// endOfFile: the video itself ended (vMix has paused it on its last frame already).
+func (e *Engine) reachOut(gen int, endOfFile bool) {
 	e.mu.Lock()
 	live := e.status.Live
-	if e.outFired == gen || e.takeGen != gen || !live.Clip || live.AssetID == 0 || e.status.Paused || e.busy {
+	if e.outFired == gen || e.takeGen != gen || !live.Clip || live.AssetID == 0 || (e.status.Paused && !endOfFile) || e.busy {
 		e.mu.Unlock()
 		return
 	}
@@ -957,6 +958,13 @@ func (e *Engine) reachOut(gen int) {
 	}
 	if live.AtEnd == "fade" {
 		_ = e.Clear()
+		return
+	}
+	if endOfFile {
+		e.mu.Lock()
+		e.status.Paused = true
+		e.mu.Unlock()
+		e.changed()
 		return
 	}
 	s := e.Store.Settings()

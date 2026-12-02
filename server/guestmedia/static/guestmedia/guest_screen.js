@@ -158,6 +158,70 @@
   }
 
 
+  /* Update the page in place: only what changed is touched, so the scroll position, images,
+     focus and a finger on a button stay as they are (instead of replacing the whole page). */
+  function morph(target, html) {
+    var next = document.createElement(target.tagName);
+    next.innerHTML = html;
+    morphChildren(target, next);
+  }
+  function morphSame(a, b) {
+    if (a.nodeType !== b.nodeType) return false;
+    if (a.nodeType !== 1) return true;
+    return a.tagName === b.tagName && (a.id || '') === (b.id || '') &&
+      a.getAttribute('data-key') === b.getAttribute('data-key');
+  }
+  function morphChildren(from, to) {
+    var a = from.firstChild;
+    var b = to.firstChild;
+    while (b) {
+      var nextB = b.nextSibling;
+      if (!a) {
+        from.appendChild(b);
+      } else if (!morphSame(a, b)) {
+        var nextA = a.nextSibling;
+        from.replaceChild(b, a);
+        a = nextA;
+      } else {
+        morphNode(a, b);
+        a = a.nextSibling;
+      }
+      b = nextB;
+    }
+    while (a) {
+      var gone = a;
+      a = a.nextSibling;
+      from.removeChild(gone);
+    }
+  }
+  function morphNode(a, b) {
+    if (a.nodeType !== 1) {
+      if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue;
+      return;
+    }
+    var i, attr;
+    for (i = 0; i < b.attributes.length; i++) {
+      attr = b.attributes[i];
+      if (a.getAttribute(attr.name) !== attr.value) a.setAttribute(attr.name, attr.value);
+    }
+    for (i = a.attributes.length - 1; i >= 0; i--) {
+      attr = a.attributes[i];
+      if (!b.hasAttribute(attr.name)) a.removeAttribute(attr.name);
+    }
+    var tag = a.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') {
+      // Never overwrite what someone is typing.
+      if (a !== document.activeElement) {
+        var value = tag === 'TEXTAREA' ? b.textContent : (b.getAttribute('value') || '');
+        if (a.value !== value) a.value = value;
+      }
+      a.checked = b.hasAttribute('checked');
+      if (tag === 'TEXTAREA') return;
+    }
+    if (tag === 'OPTION') a.selected = b.hasAttribute('selected');
+    morphChildren(a, b);
+  }
+
   function render() {
     if (scrolling) return; // the next poll redraws once the strip has settled
     var active = document.activeElement;
@@ -232,7 +296,7 @@
     var keepLeft = old ? old.scrollLeft : 0;
     var keepTop = window.scrollY;
     var key = list.map(function (a) { return a.item_id || a.id; }).join(',') + '|' + PER_PAGE;
-    root.innerHTML = html;
+    morph(root, html);
     if (Math.abs(window.scrollY - keepTop) > 1) window.scrollTo(0, keepTop);
     showProgress(cur);
     var grid = root.querySelector('.grid');
@@ -243,12 +307,13 @@
       } else if (key === lastKey) {
         grid.scrollLeft = keepLeft;
       }
-      grid.addEventListener('scroll', function () {
+      if (!grid._bound) grid.addEventListener('scroll', function () {
         scrolling = Date.now();
         clearTimeout(scrollTimer);
         scrollTimer = setTimeout(function () { scrolling = 0; syncPager(); }, 200);
         syncPager();
       }, { passive: true });
+      grid._bound = true;
       syncPager();
     }
     lastKey = key;
