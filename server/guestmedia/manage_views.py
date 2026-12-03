@@ -925,9 +925,11 @@ def site_settings(request):
             except ValueError:
                 messages.error(request, "Type the largest upload in GB, for example 8.")
                 return redirect(reverse("manage-settings") + "#storage")
+            days = P.get("cleanup_days", "").strip()
+            s.cleanup_days = int(days) if days.isdigit() and int(days) > 0 else None
             preset = P.get("video_preset", "")
             s.video_preset = preset if preset in dict(config.VIDEO_PRESETS) else ""
-            s.save(update_fields=["max_upload_mb", "video_preset"])
+            s.save(update_fields=["max_upload_mb", "video_preset", "cleanup_days"])
             messages.success(request, f"Uploads up to {config.max_upload_mb() / 1024:g} GB per file.")
             return redirect(reverse("manage-settings") + "#storage")
         if action == "alerts":
@@ -1044,6 +1046,9 @@ def site_settings(request):
             "env_upload_gb": f"{settings.VITRINE_MAX_UPLOAD_MB / 1024:g}",
             "video_presets": config.VIDEO_PRESETS,
             "video_preset": config.video_preset(),
+            "cleanup_days": config.site().cleanup_days or "",
+            "last_cleanup": config.site().last_cleanup,
+            "trash_days": settings.VITRINE_TRASH_DAYS,
             "sync_time": config.sync_check_time(),
             "summary_time": config.summary_time(),
         },

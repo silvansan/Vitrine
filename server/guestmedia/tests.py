@@ -1805,3 +1805,46 @@ class GuestLiveSocketTests(TransactionTestCase):
         self.cookie_name = f"vitrine_p{person.pk}"
         self.cookie_value = self.client.cookies[self.cookie_name].value
         async_to_sync(run)()
+
+
+class CleanupTests(TestCase):
+    def test_only_unneeded_files_of_past_events(self):
+        from datetime import timedelta
+
+        from .models import Favorite, SiteSettings
+        from .tasks import cleanup_old_events
+
+        org = Organization.objects.create(name="Main")
+        today = timezone.localdate()
+        past = Service.objects.create(name="Easter", starts_on=today - timedelta(days=100), ends_on=today - timedelta(days=100))
+        recent = Service.objects.create(name="Last week", starts_on=today - timedelta(days=7), ends_on=today - timedelta(days=7))
+        open_end = Service.objects.create(name="Series", starts_on=today - timedelta(days=200))  # no end
+        old = timezone.now() - timedelta(days=100)
+
+        def asset(name, event):
+            a = MediaAsset.objects.create(owner_name="Maria", organization=org, original_name=name, kind="photo",
+                                          status="ready", service=event)
+            MediaAsset.objects.filter(pk=a.pk).update(created=old)
+            return a
+
+        gone = asset("gone.jpg", past)
+        fav = asset("fav.jpg", past)
+        reused = asset("reused.jpg", past)
+        used = asset("used.jpg", past)
+        current = asset("current.jpg", recent)
+        series = asset("series.jpg", open_end)
+        hall = Location.objects.create(organization=org, name="Hall")
+        guest = make_guest(Service.objects.create(name="Today", starts_on=today, ends_on=today, location=hall), "Dan")
+        Favorite.objects.create(person=guest.person, asset=fav)
+        guest.get_set().add_asset(reused)  # in a set of today's event
+        MediaAsset.objects.filter(pk=used.pk).update(last_used=timezone.now() - timedelta(days=3))
+
+        self.assertEqual(cleanup_old_events(), 0)  # off by default
+        SiteSettings.objects.update(cleanup_days=60)
+        self.assertEqual(cleanup_old_events(), 1)
+        trashed = set(MediaAsset.all_objects.filter(deleted_at__isnull=False).values_list("original_name", flat=True))
+        self.assertEqual(trashed, {"gone.jpg"})
+        self.assertIn("moved 1 file", SiteSettings.load().last_cleanup)
+        for kept in (fav, reused, used, current, series):
+            kept.refresh_from_db()
+            self.assertIsNone(kept.deleted_at, kept.original_name)

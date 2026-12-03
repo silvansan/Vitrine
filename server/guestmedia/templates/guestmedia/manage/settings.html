@@ -118,7 +118,9 @@
     {% csrf_token %}<input type="hidden" name="action" value="uploads">
     <label>Largest upload per file <input name="max_upload_gb" inputmode="decimal" size="5" value="{{ max_upload_gb }}"> GB</label>
     <label>Converting videos <select name="video_preset">{% for value, label in video_presets %}<option value="{{ value }}"{% if value == video_preset %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Move files of past events to the trash after <input name="cleanup_days" inputmode="numeric" size="4" value="{{ cleanup_days }}" placeholder="never"> days</label>
     <button class="btn" type="submit">Save</button>
+    <span class="muted">Cleanup: only files uploaded for an event that ended that many days ago, never favorites, files in the sets of current or recent events, or files used on screen recently. The trash is emptied after {{ trash_days }} days, so they can be restored until then.{% if last_cleanup %} Last cleanup: {{ last_cleanup }}{% endif %}</span>
     <span class="muted">Upload limit empty: {{ env_upload_gb }} GB (<code>VITRINE_MAX_UPLOAD_MB</code>). Keep it well under the free space below.</span>
   </form>
   {% with s=storage %}

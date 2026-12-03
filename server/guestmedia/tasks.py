@@ -121,6 +121,50 @@ def refresh_thumbnails(batch=10):
     return done
 
 
+def cleanup_candidates(days, today=None):
+    """Files to move to the trash: uploaded for an event that ended more than `days` days ago,
+    and not kept by anything: a favorite, a set of an event that hasn't ended that long ago
+    (or has no end), or a use on screen within those days."""
+    from django.db.models import Q
+
+    from .models import Favorite, Service, SetItem
+
+    today = today or timezone.localdate()
+    cutoff = today - timedelta(days=days)
+    old_events = Service.objects.filter(ends_on__isnull=False, ends_on__lt=cutoff)
+    recent_events = Service.objects.exclude(pk__in=old_events.values("pk"))
+    keep = set(Favorite.objects.values_list("asset_id", flat=True))
+    keep |= set(SetItem.objects.filter(media_set__service__in=recent_events).values_list("asset_id", flat=True))
+    used_since = timezone.now() - timedelta(days=days)
+    return (
+        MediaAsset.objects.filter(service__in=old_events, deleted_at__isnull=True)
+        .exclude(pk__in=keep)
+        .exclude(Q(last_used__gte=used_since) | Q(created__gte=used_since))
+    )
+
+
+@shared_task
+def cleanup_old_events():
+    """Daily, if Settings → Storage asks for it: files of past events go to the trash (where
+    they can still be restored until the trash is emptied)."""
+    from . import config
+    from .models import SetItem, SiteSettings
+    from .notify import notify_agents
+
+    days = config.site().cleanup_days
+    if not days:
+        return 0
+    assets = list(cleanup_candidates(days).values_list("pk", flat=True))
+    if assets:
+        MediaAsset.objects.filter(pk__in=assets).update(deleted_at=timezone.now())
+        SetItem.objects.filter(asset_id__in=assets).delete()
+        notify_agents()
+    text = f"{timezone.localtime():%d %b %Y}: moved {len(assets)} file{'s' if len(assets) != 1 else ''} of past events to the trash."
+    SiteSettings.objects.filter(pk=SiteSettings.load().pk).update(last_cleanup=text)
+    logger.info(text)
+    return len(assets)
+
+
 def delete_asset_files(asset):
     for field in (asset.original, asset.processed, asset.thumb, asset.filmstrip):
         if field:
