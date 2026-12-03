@@ -219,7 +219,11 @@
         paused: e.paused, jumping: e.jumping, audioOnly: false };
     }
     if (au.asset_id) {
-      return { id: au.asset_id, start: 0, abs_ms: au.position_ms, position_ms: au.position_ms, duration_ms: au.duration_ms, paused: au.paused, jumping: false, audioOnly: true };
+      var aStart = au.clip ? au.in_ms || 0 : 0;
+      var aEnd = au.clip && au.out_ms ? au.out_ms : au.duration_ms;
+      return { id: au.asset_id, entry: au.clip ? clipEntry(au.entry_id) : null, start: aStart, abs_ms: au.position_ms,
+        position_ms: Math.max(0, (au.position_ms || 0) - aStart), duration_ms: Math.max(0, (aEnd || 0) - aStart),
+        paused: au.paused, jumping: false, audioOnly: true };
     }
     return null;
   }
@@ -274,7 +278,7 @@
     if (isClip(t) ? (pendClip && pendClip.id === t.entry.id) : (e.pending_id === t.id && !(pendClip && pendClip.clip))) return 'pending';
     if (au.pending_id === t.id) return 'pending';
     if (isClip(t) ? (e.clip && e.entry_id === t.entry.id) : (e.asset_id === t.id && !e.clip)) return 'live';
-    if (au.asset_id === t.id) return 'live';
+    if (au.asset_id === t.id && (isClip(t) ? au.clip && au.entry_id === t.entry.id : !au.clip)) return 'live';
     return '';
   }
 

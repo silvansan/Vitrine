@@ -43,6 +43,13 @@ type AudioLive struct {
 	PositionMs int   `json:"position_ms"`
 	DurationMs int   `json:"duration_ms"`
 	Paused     bool  `json:"paused"`
+	// A clip of the audio (mark in / mark out), as for videos.
+	EntryID int64  `json:"entry_id"`
+	Clip    bool   `json:"clip"`
+	InMs    int    `json:"in_ms"`
+	OutMs   int    `json:"out_ms"`
+	AtEnd   string `json:"at_end"`
+	outDone bool   // the mark out's action ran (until a jump or a new start)
 }
 
 // Clip limits what plays of a video: from InMs to OutMs (0: the end of the file). At the
@@ -554,7 +561,7 @@ func (e *Engine) TakeClip(assetID int64, startMs int, clip Clip) error {
 	}
 	startMs = clipStart(clip, startMs, media.DurationMs)
 	if media.Kind == "audio" && e.Store.Settings().AudioKeepDefault {
-		return e.PlayAudio(media, startMs) // behind the default input: starts at the mark in
+		return e.PlayAudioClip(media, startMs, clip) // behind the default input
 	}
 	prev, s := e.begin()
 	defer e.end()
@@ -673,6 +680,19 @@ func (e *Engine) playPause(fn string, paused bool) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
+	e.mu.Lock()
+	heldAtOut := fn == "Play" && live.Clip && live.OutMs > 0 && e.outFired == e.takeGen
+	e.mu.Unlock()
+	if heldAtOut {
+		// Play after the clip held at its mark out: the clip again, from its mark in
+		// (not on past the mark out).
+		if err := e.VMix.Call(ctx, "SetPosition", map[string]string{"Input": slotName(s, live.Slot), "Value": strconv.Itoa(live.InMs)}); err == nil {
+			e.mu.Lock()
+			e.status.PositionMs = live.InMs
+			e.takeGen++ // re-arms the mark out
+			e.mu.Unlock()
+		}
+	}
 	if err := e.VMix.Call(ctx, fn, map[string]string{"Input": slotName(s, live.Slot)}); err != nil {
 		e.setError(err)
 		return err
@@ -886,6 +906,7 @@ func (e *Engine) poll(ctx context.Context) bool {
 		e.status.Live = Live{}
 	}
 	audioEnded := false
+	audioOut := "" // the audio clip reached its mark out: "hold" or "fade"
 	audio := e.status.Audio
 	if audio.AssetID != 0 && !e.busy {
 		if in := st.InputByName(s.InputAudio); in != nil {
@@ -897,6 +918,12 @@ func (e *Engine) poll(ctx context.Context) bool {
 			if e.status.Audio.DurationMs > 0 && in.Position >= e.status.Audio.DurationMs-350 {
 				audioEnded = true
 			}
+			a := e.status.Audio
+			if a.Clip && a.OutMs > 0 && !a.Paused && !a.outDone && in.Position >= a.OutMs-300 {
+				e.status.Audio.outDone = true
+				audioOut = a.AtEnd
+				audioEnded = false
+			}
 		} else {
 			e.status.Audio = AudioLive{}
 		}
@@ -906,6 +933,11 @@ func (e *Engine) poll(ctx context.Context) bool {
 	if audioEnded {
 		_ = e.Store.Update(func(st *store.State) { delete(st.Positions, audio.AssetID) })
 		go func() { _ = e.StopAudio() }()
+	}
+	if audioOut == "fade" {
+		go func() { _ = e.StopAudio() }()
+	} else if audioOut != "" {
+		go func() { _ = e.audioPlayPause(e.Store.Settings(), "Pause", true) }()
 	}
 
 	if external {
@@ -1008,6 +1040,12 @@ func (e *Engine) audioInput(ctx context.Context, s store.Settings) (*vmix.Input,
 
 // PlayAudio plays an audio file in its own input without touching the projector mix.
 func (e *Engine) PlayAudio(media *Media, startMs int) error {
+	return e.PlayAudioClip(media, startMs, Clip{})
+}
+
+// PlayAudioClip plays audio behind the default input; a clip starts at its mark in and, at
+// its mark out, pauses (hold) or fades out (fade).
+func (e *Engine) PlayAudioClip(media *Media, startMs int, clip Clip) error {
 	_, s := e.begin()
 	defer e.end()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -1028,6 +1066,7 @@ func (e *Engine) PlayAudio(media *Media, startMs int) error {
 	if startMs < 0 || (media.DurationMs > 0 && startMs >= media.DurationMs) {
 		startMs = 0
 	}
+	startMs = clipStart(clip, startMs, media.DurationMs)
 	steps := []struct {
 		fn     string
 		params map[string]string
@@ -1081,7 +1120,8 @@ func (e *Engine) PlayAudio(media *Media, startMs int) error {
 		e.fadeTo(ctx, in.Key, name, e.volumeOf(name), fade) // already playing: a refused fade must not stop it
 	}
 	e.mu.Lock()
-	e.status.Audio = AudioLive{AssetID: media.ID, PositionMs: startMs, DurationMs: media.DurationMs}
+	e.status.Audio = AudioLive{AssetID: media.ID, PositionMs: startMs, DurationMs: media.DurationMs,
+		EntryID: clip.EntryID, Clip: clip.Clip, InMs: clip.InMs, OutMs: clip.OutMs, AtEnd: clip.AtEnd}
 	e.used = append(e.used, media.ID)
 	e.mu.Unlock()
 	e.changed()
@@ -1160,6 +1200,15 @@ func (e *Engine) audioPlayPause(s store.Settings, fn string, paused bool) error 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
+	if fn == "Play" && audio.Clip && audio.outDone {
+		// Play after the clip stopped at its mark out: the clip again, from its mark in.
+		if err := e.VMix.Call(ctx, "SetPosition", map[string]string{"Input": s.InputAudio, "Value": strconv.Itoa(audio.InMs)}); err == nil {
+			e.mu.Lock()
+			e.status.Audio.PositionMs = audio.InMs
+			e.status.Audio.outDone = false
+			e.mu.Unlock()
+		}
+	}
 	if err := e.VMix.Call(ctx, fn, map[string]string{"Input": s.InputAudio}); err != nil {
 		e.setError(err)
 		return err
@@ -1192,6 +1241,7 @@ func (e *Engine) audioSeek(s store.Settings, positionMs int) error {
 	}
 	e.mu.Lock()
 	e.status.Audio.PositionMs = positionMs
+	e.status.Audio.outDone = false
 	e.mu.Unlock()
 	e.changed()
 	return nil

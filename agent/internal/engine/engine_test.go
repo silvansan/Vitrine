@@ -312,3 +312,62 @@ func TestClipToTheEndFades(t *testing.T) {
 		t.Fatalf("a fading clip that runs to the end should return to the default input (mix=%q)", fake.Active(2))
 	}
 }
+
+func TestPlayAfterHoldRestartsTheClip(t *testing.T) {
+	e, fake := setup(t)
+	fake.VideoDurationMs = 60000
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go e.Run(ctx)
+
+	if err := e.TakeClip(2, 0, Clip{EntryID: 7, Clip: true, InMs: 5000, OutMs: 6500, AtEnd: "hold"}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !e.Status().Paused {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !e.Status().Paused {
+		t.Fatal("the clip should hold at its mark out")
+	}
+	if err := e.Play(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if pos := fake.Position("GM_A"); pos < 5000 || pos > 6000 {
+		t.Fatalf("Play after the hold should start the clip again at its mark in, at %d", pos)
+	}
+	// And it holds at the mark out again.
+	time.Sleep(200 * time.Millisecond)
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !e.Status().Paused {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !e.Status().Paused || fake.Position("GM_A") > 7000 {
+		t.Fatalf("the second time it should hold at the mark out too (pos %d)", fake.Position("GM_A"))
+	}
+}
+
+func TestAudioClipStopsAtMarkOut(t *testing.T) {
+	e, fake := setup(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go e.Run(ctx)
+	_ = e.Store.Update(func(st *store.State) { st.Settings.AudioKeepDefault = true })
+
+	song := &Media{ID: 2, Path: `C:\\Vitrine\\media\\daniel\\2-trip.mp4`, Kind: "audio", DurationMs: 20000}
+	if err := e.PlayAudioClip(song, 0, Clip{EntryID: 4, Clip: true, InMs: 2000, OutMs: 3500, AtEnd: "fade"}); err != nil {
+		t.Fatal(err)
+	}
+	name := e.Store.Settings().InputAudio
+	if pos := fake.Position(name); pos < 2000 || pos > 2600 {
+		t.Fatalf("an audio clip starts at its mark in, at %d", pos)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && e.Status().Audio.AssetID != 0 {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if e.Status().Audio.AssetID != 0 {
+		t.Fatal("a fading audio clip should stop at its mark out")
+	}
+}
