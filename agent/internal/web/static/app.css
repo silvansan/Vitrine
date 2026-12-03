@@ -1,3 +1,5 @@
+/* Elements with the hidden attribute stay hidden, whatever their display style. */
+[hidden] { display: none !important; }
 /* Vitrine tablet app: back (full control) and pulpit (kiosk). */
 :root { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 
@@ -325,3 +327,4 @@ fieldset.box legend { padding: 0 6px; }
 .clip-box .row { flex-wrap: wrap; gap: 8px; }
 .clip-box .text-input { flex: 1; min-width: 180px; }
 .clip-now { font-size: 13px; font-weight: 600; color: var(--muted, inherit); white-space: nowrap; }
+.request-pop .req-elsewhere { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(232, 154, 31, .14); font-size: 14px; }

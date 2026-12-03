@@ -20,3 +20,14 @@ func IsAdmin() bool                                        { return false }
 func Elevate(args string) error                            { return errWindowsOnly }
 func Setup(configPath string, port int) error              { return errWindowsOnly }
 func Pause()                                               {}
+
+// StartDetached is only used for updates on Windows.
+func StartDetached(path string, args ...string) error { return errWindowsOnly }
+
+// CanSelfUpdate explains why this agent can't replace itself here.
+func CanSelfUpdate() string {
+	return "Automatic updates work on Windows, with the agent installed as a service."
+}
+
+// ApplyUpdate is Windows only.
+func ApplyUpdate(target string) error { return errWindowsOnly }

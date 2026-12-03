@@ -78,6 +78,24 @@
     </details>
   </section>
 
+  <section aria-labelledby="h-updates" id="updates">
+    <h2 id="h-updates">Updates</h2>
+    <p class="hint" id="upd-line">Checking…</p>
+    <div class="field">
+      <label class="label" for="upd-mode">Install new versions</label>
+      <select id="upd-mode">
+        <option value="auto">Automatically: at night (2–5 am) or right after the PC starts, when nothing is on the projector</option>
+        <option value="manual">Only when I press Update now</option>
+      </select>
+    </div>
+    <div class="inline">
+      <button type="button" class="btn primary" id="btn-update" hidden>Update now</button>
+      <button type="button" class="btn" id="btn-update-check">Check now</button>
+      <a class="btn" id="upd-notes" target="_blank" rel="noopener" hidden>What's new</a>
+      <span class="error-text" id="upd-error" role="alert"></span>
+    </div>
+  </section>
+
   <section aria-labelledby="h-session">
     <h2 id="h-session">Session</h2>
     <div class="field">

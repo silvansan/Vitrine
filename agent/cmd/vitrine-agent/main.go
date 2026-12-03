@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -39,6 +40,7 @@ Commands:
   stop        stop the installed service
   run         run in this window (Ctrl+C to stop)
   version     print the version
+  apply-update -target <exe>   (automatic updates) put this exe in place of <exe>
 
 Default config: %s
 `, app.Version, config.DefaultPath())
@@ -118,6 +120,7 @@ func main() {
 	command := os.Args[1]
 	flags := flag.NewFlagSet(command, flag.ExitOnError)
 	configPath := flags.String("config", config.DefaultPath(), "path to config.json")
+	target := flags.String("target", "", "apply-update: the installed exe to replace")
 	_ = flags.Parse(os.Args[2:])
 	abs, _ := filepath.Abs(*configPath)
 
@@ -169,6 +172,8 @@ func main() {
 		err = runAgent(abs, true)(ctx)
 	case "version":
 		fmt.Println(app.Version)
+	case "apply-update":
+		err = applyUpdate(abs, *target)
 	default:
 		usage()
 		os.Exit(2)
@@ -177,4 +182,28 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
+}
+
+// applyUpdate runs from a downloaded new version (started by the agent's updater): it replaces
+// the installed exe, restarts the service, and leaves the result for the new agent to show.
+func applyUpdate(configPath, target string) error {
+	dataDir := filepath.Dir(configPath)
+	if cfg, err := config.Load(configPath); err == nil {
+		dataDir = cfg.DataDir
+	}
+	setupLog(dataDir, false)
+	if target == "" {
+		return fmt.Errorf("apply-update needs -target")
+	}
+	log.Printf("update: installing %s over %s", app.Version, target)
+	err := service.ApplyUpdate(target)
+	result := app.UpdateResult{Version: app.Version, OK: err == nil, At: time.Now()}
+	if err != nil {
+		result.Error = err.Error()
+		log.Printf("update failed: %v", err)
+	}
+	if raw, jerr := json.Marshal(result); jerr == nil {
+		_ = os.WriteFile(filepath.Join(dataDir, app.ResultFile), raw, 0o644)
+	}
+	return err
 }

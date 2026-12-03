@@ -532,6 +532,11 @@ def api_live_action(request, token, action):
         "position_ms": int(body.get("position_ms") or 0),
         "by": person.name,
     }
+    if action == "request_access":
+        from . import control
+
+        # One location at a time: the back tablet's pop-up says where they have control now.
+        payload["elsewhere"] = control.elsewhere_text(person.pk, agent.pk)
     if action == "take" and payload["asset_id"] not in guest.get_set().asset_ids():
         return JsonResponse({"ok": False, "error": "That file isn't in your set."}, status=403)
     if action == "take" and payload["entry_id"] and not guest.get_set().items.filter(

@@ -44,6 +44,7 @@ type App struct {
 	lanIP    atomic.Value
 	lastVers int
 	flushMu  sync.Mutex
+	upd      *updates
 }
 
 func New(cfg *config.Config) (*App, error) {
@@ -80,6 +81,7 @@ func New(cfg *config.Config) (*App, error) {
 		AddMarker:    a.addMarker,
 		DeleteMarker: a.deleteMarker,
 		SaveClip:     a.saveClip,
+		Updates:      a,
 	}
 	var lastCatalog atomic.Int64
 	a.Syncer.OnChanged = func() {
@@ -90,6 +92,7 @@ func New(cfg *config.Config) (*App, error) {
 			a.Web.BroadcastCatalog()
 		}
 	}
+	a.initUpdates()
 	a.Engine.OnChange = a.Web.BroadcastState
 	// Guests' phones: the server relays their commands and shows them our live state.
 	a.API.OnCommand = a.handleRemote
@@ -202,6 +205,7 @@ func (a *App) Run(parent context.Context) error {
 		})
 		go a.manifestLoop(ctx)
 		go a.heartbeatLoop(ctx)
+		go a.updateLoop(ctx)
 		go a.liveLoop(ctx)
 	} else {
 		a.srvErr.Store("Not connected yet: enter the server address and agent token under Connection.")

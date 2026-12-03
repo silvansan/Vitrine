@@ -1561,3 +1561,68 @@ class ConversionProgressTests(TestCase):
         self.assertEqual(data[str(done.pk)]["status"], "ready")
         reporter(1.0, "finishing")
         self.assertIn("Almost ready", self.client.get(f"/manage/progress?ids={busy.pk}").json()[str(busy.pk)]["text"])
+
+
+class OneLocationTests(TestCase):
+    """A person controls the projector at one location at a time."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        org = Organization.objects.create(name="Main")
+        self.zurich_agent, _ = Agent.create_with_token("Zurich PC")
+        self.bern_agent, _ = Agent.create_with_token("Bern PC")
+        zurich = Location.objects.create(organization=org, name="Zurich hall", agent=self.zurich_agent)
+        bern = Location.objects.create(organization=org, name="Bern hall", agent=self.bern_agent)
+        today = timezone.localdate()
+        self.dan_zurich = make_guest(Service.objects.create(name="Morning", starts_on=today, location=zurich), "Dan")
+        event_bern = Service.objects.create(name="Evening", starts_on=today, location=bern)
+        self.dan_bern = Guest.objects.create(service=event_bern, person=self.dan_zurich.person)
+        self.zset, self.bset = self.dan_zurich.get_set().pk, self.dan_bern.get_set().pk
+
+    def live(self, agent, controls, service_id=0):
+        from django.core.cache import cache
+
+        from .relay import live_key
+
+        cache.set(live_key(agent.pk), {"type": "live", "controls": controls, "requests": [], "service_id": service_id}, 60)
+
+    def test_control_moves_to_the_new_location(self):
+        from unittest import mock
+
+        from . import control
+
+        self.live(self.zurich_agent, [self.zset])
+        self.assertEqual(control.elsewhere_text(self.dan_zurich.person.pk, self.bern_agent.pk), "Zurich hall")
+        with mock.patch("guestmedia.relay.send_command") as sent:
+            # Bern was connected without Dan; now Bern reports Dan has control there.
+            control.on_live(self.bern_agent.pk, {"controls": []}, {"controls": [self.bset]})
+        sent.assert_called_once()
+        agent, payload = sent.call_args[0]
+        self.assertEqual(agent.pk, self.zurich_agent.pk)
+        self.assertEqual(payload, {"action": "desk_control", "set_id": self.zset, "on": False, "revoke": True,
+                                   "by": "Dan now controls Bern hall"})
+
+    def test_reconnect_takes_nothing_back(self):
+        from unittest import mock
+
+        from . import control
+
+        self.live(self.zurich_agent, [self.zset])
+        with mock.patch("guestmedia.relay.send_command") as sent:
+            control.on_live(self.bern_agent.pk, None, {"controls": [self.bset]})  # Bern just reconnected
+            control.on_live(self.bern_agent.pk, {"controls": [self.bset]}, {"controls": [self.bset]})  # nothing new
+        sent.assert_not_called()
+
+    def test_request_says_where_they_have_control(self):
+        from unittest import mock
+
+        self.live(self.zurich_agent, [self.zset])
+        self.live(self.bern_agent, [], self.dan_bern.service_id)
+        enter_pin(self.client, self.dan_bern)
+        with mock.patch("guestmedia.relay.send_command", return_value={"ok": True}) as sent:
+            response = self.client.post(f"/g/{self.dan_bern.person.token}/api/live/request_access?e={self.dan_bern.service_id}",
+                                        "{}", content_type="application/json")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(sent.call_args[0][1]["elsewhere"], "Zurich hall")

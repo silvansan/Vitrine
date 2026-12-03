@@ -33,6 +33,7 @@ import (
 	"github.com/silvansan/vitrine/agent/internal/serverapi"
 	"github.com/silvansan/vitrine/agent/internal/store"
 	"github.com/silvansan/vitrine/agent/internal/syncer"
+	"github.com/silvansan/vitrine/agent/internal/updater"
 )
 
 //go:embed static
@@ -54,7 +55,9 @@ type Server struct {
 	AddMarker    func(assetID int64, tMs int, label, by string) error
 	DeleteMarker func(id int64) error
 	SaveClip     func(edit ClipEdit) error
-	Version      string
+	// Updates from GitHub (settings page).
+	Updates Updates
+	Version string
 	// Called when the back tablet gives or takes back a guest's control.
 	OnControlsChanged func()
 
@@ -139,6 +142,8 @@ func (s *Server) Handler() http.Handler {
 		s.Restart()
 	}))
 	mux.HandleFunc("GET /api/companion/log", s.localOnly(s.handleLog))
+	mux.HandleFunc("GET /api/companion/update", s.adminOnly(s.handleUpdateState))
+	mux.HandleFunc("POST /api/companion/update", s.adminOnly(s.handleUpdate))
 	mux.HandleFunc("GET /api/companion/keys", s.localOnly(s.handleKeysList))
 	mux.HandleFunc("POST /api/companion/keys", s.localOnly(s.handleKeyCreate))
 	mux.HandleFunc("POST /api/companion/keys/{id}/delete", s.localOnly(s.handleKeyDelete))
@@ -1203,6 +1208,52 @@ func (s *Server) handleMarkerDelete(w http.ResponseWriter, r *http.Request, sc *
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// ---------- updates ----------
+
+// Updates is the app's updater (see app/update.go).
+type Updates interface {
+	UpdateState() updater.State
+	CheckUpdate() (updater.State, error)
+	InstallUpdate(force bool) error
+	SetUpdateMode(mode string) error
+}
+
+func (s *Server) handleUpdateState(w http.ResponseWriter, r *http.Request, _ *store.Screen) {
+	if s.Updates == nil {
+		writeError(w, http.StatusNotFound, "not available")
+		return
+	}
+	writeJSON(w, s.Updates.UpdateState())
+}
+
+func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request, _ *store.Screen) {
+	var body struct {
+		Action string `json:"action"` // check, install, mode
+		Force  bool   `json:"force"`
+		Mode   string `json:"mode"`
+	}
+	if err := readJSON(r, &body); err != nil || s.Updates == nil {
+		writeError(w, http.StatusBadRequest, "bad request")
+		return
+	}
+	var err error
+	switch body.Action {
+	case "check":
+		_, err = s.Updates.CheckUpdate()
+	case "install":
+		err = s.Updates.InstallUpdate(body.Force)
+	case "mode":
+		err = s.Updates.SetUpdateMode(body.Mode)
+	default:
+		err = errors.New("unknown action")
+	}
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, s.Updates.UpdateState())
 }
 
 // ---------- clips (mark in / mark out) from the back tablet ----------

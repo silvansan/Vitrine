@@ -97,6 +97,12 @@ def control_requested(person, event):
     where = event.location.name if event.location_id else "the screen"
     subject = f"{person.name} asks to control {where}"
     text = f"{person.name} wants to project from their own tablet ({event.name}, {event.when})."
+    if event.location_id and event.location.agent_id:
+        from . import control
+
+        elsewhere = control.elsewhere_text(person.pk, event.location.agent_id)
+        if elsewhere:
+            text += f" They control {elsewhere} right now; allowing it here ends it there."
     # In Telegram with Allow / Refuse buttons; by email (or if that fails) as text.
     sent = False
     guest = event.guests.filter(person=person).first()

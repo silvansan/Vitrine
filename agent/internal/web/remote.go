@@ -25,6 +25,8 @@ type accessRequest struct {
 	Guest string    `json:"guest"`
 	By    string    `json:"by"`
 	At    time.Time `json:"at"`
+	// Where they have control right now (one location at a time; told by the server).
+	Elsewhere string `json:"elsewhere,omitempty"`
 }
 
 const requestTTL = 10 * time.Minute
@@ -62,6 +64,11 @@ type RemoteCommand struct {
 	// desk_control (from the team, e.g. a Telegram button, relayed by the server; guests
 	// can't send it): On gives control, otherwise the request is refused.
 	On bool `json:"on"`
+	// desk_control off with Revoke: take control back even if it was given (the server does
+	// this when the guest got control at another location: one location at a time).
+	Revoke bool `json:"revoke"`
+	// request_access: where the guest has control right now, if anywhere (from the server).
+	Elsewhere string `json:"elsewhere"`
 }
 
 // activeControls returns the sets that have control now (expired grants are dropped).
@@ -186,7 +193,7 @@ func (s *Server) Notice(text string) {
 func (s *Server) ExecuteRemote(raw json.RawMessage) error {
 	var cmd RemoteCommand
 	if err := json.Unmarshal(raw, &cmd); err == nil && cmd.Action == "desk_control" {
-		return s.setControl(cmd.SetID, cmd.On, !cmd.On, cmd.By)
+		return s.setControl(cmd.SetID, cmd.On, !cmd.On && !cmd.Revoke, cmd.By)
 	}
 	if err := json.Unmarshal(raw, &cmd); err != nil {
 		return err
@@ -238,7 +245,7 @@ func (s *Server) ExecuteRemote(raw json.RawMessage) error {
 		if s.requests == nil {
 			s.requests = map[int64]accessRequest{}
 		}
-		s.requests[cmd.SetID] = accessRequest{SetID: cmd.SetID, Guest: set.Guest, By: who, At: time.Now()}
+		s.requests[cmd.SetID] = accessRequest{SetID: cmd.SetID, Guest: set.Guest, By: who, At: time.Now(), Elsewhere: cmd.Elsewhere}
 		s.reqMu.Unlock()
 		s.Notice(fmt.Sprintf("%s asks to control the screen from their phone", who))
 		s.BroadcastState()

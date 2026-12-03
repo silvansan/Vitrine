@@ -71,6 +71,8 @@ jobs:
           GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -H windowsgui" -o dist/vitrine-tray.exe ./cmd/vitrine-tray
           GOOS=windows GOARCH=amd64 go build -ldflags "-s -w" -o dist/vitrine-fakevmix.exe ./cmd/vitrine-fakevmix
           cp config.example.json dist/
+          # Agents check their automatic updates against this.
+          (cd dist && sha256sum *.exe > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: vitrine-agent-windows

@@ -249,6 +249,69 @@
     ws.onclose = function () { setTimeout(connect, 2000); };
   }
 
+  /* ---------- updates ---------- */
+  function renderUpdate(u) {
+    var line;
+    if (u.installing) line = 'Updating to ' + u.latest + '… the agent restarts by itself in a moment.';
+    else if (u.available) line = 'This agent: ' + u.current + ' · new version ' + u.latest + ' is available' + (u.published ? ' (released ' + new Date(u.published).toLocaleDateString() + ')' : '') + '.';
+    else if (u.newer) line = 'This agent: ' + u.current + ' · version ' + u.latest + ' is out, but it can\u2019t be installed automatically (it is still being published, or it is older than automatic updates): download vitrine-agent.exe from “What\u2019s new” and double-click it.';
+    else if (u.latest) line = 'This agent: ' + u.current + ' · up to date (latest ' + u.latest + ', checked ' + new Date(u.checked_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ').';
+    else line = 'This agent: ' + u.current + '.';
+    if (u.unsupported) line += ' ' + u.unsupported;
+    if (u.last_result) line += ' ' + u.last_result;
+    $('upd-line').textContent = line;
+    $('upd-mode').value = u.mode || 'auto';
+    $('btn-update').hidden = !u.available || !!u.installing || !!u.unsupported;
+    $('upd-notes').hidden = !u.release_url;
+    if (u.release_url) $('upd-notes').href = u.release_url;
+    $('upd-error').textContent = u.error || '';
+  }
+  function loadUpdate() {
+    return fetch('/api/companion/update', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (u) { if (u) renderUpdate(u); });
+  }
+  function updateAction(body) {
+    $('upd-error').textContent = '';
+    return fetch('/api/companion/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        if (res.ok) { renderUpdate(res.d); return res; }
+        if (body.action === 'install' && !body.force && /on the projector/.test(res.d.error || '') &&
+            confirm('Something is on the projector. Updating restarts the agent for a few seconds (the projector keeps what it shows). Update anyway?')) {
+          return updateAction({ action: 'install', force: true });
+        }
+        $('upd-error').textContent = res.d.error || 'Failed';
+        return res;
+      });
+  }
+  $('btn-update').addEventListener('click', function () {
+    $('btn-update').disabled = true;
+    $('upd-line').textContent = 'Downloading and checking the new version…';
+    updateAction({ action: 'install' }).then(function (res) {
+      $('btn-update').disabled = false;
+      if (res && res.ok) waitForNewVersion(res.d.current);
+    });
+  });
+  // The agent stops, the new version starts: wait until it answers with another version.
+  function waitForNewVersion(old) {
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      fetch('/api/companion/update', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (u) {
+        if (u.current && u.current !== old) { clearInterval(timer); location.reload(); }
+        else if (u.error) { clearInterval(timer); renderUpdate(u); }
+      }).catch(function () { /* restarting */ });
+      if (tries > 80) {
+        clearInterval(timer);
+        $('upd-error').textContent = 'The agent did not come back with the new version; see the agent log (the old version is put back if the new one fails).';
+      }
+    }, 1500);
+  }
+  $('btn-update-check').addEventListener('click', function () { updateAction({ action: 'check' }); });
+  $('upd-mode').addEventListener('change', function () { updateAction({ action: 'mode', mode: $('upd-mode').value }); });
+  loadUpdate();
+  setInterval(loadUpdate, 60000);
+
   loadConfig();
   load().then(function () {
     connect();

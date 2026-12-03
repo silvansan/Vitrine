@@ -34,6 +34,9 @@ type Config struct {
 	MixParamOffset int `json:"mix_param_offset"`
 	// Download speed limit while something is live, in KB/s. 0 = no limit.
 	LiveThrottleKBps int `json:"live_throttle_kbps"`
+	// Updates from GitHub: "" (automatic, at night or right after the PC starts, when nothing
+	// is on screen) or "manual" (only with Update now on the settings page).
+	AutoUpdate string `json:"auto_update,omitempty"`
 
 	Path string `json:"-"`
 }

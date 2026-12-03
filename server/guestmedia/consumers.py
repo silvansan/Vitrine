@@ -53,9 +53,21 @@ class AgentConsumer(AsyncJsonWebsocketConsumer):
             await self.send_json({"type": "pong"})
         elif kind == "live":
             # What is on the projector, who has control: shown on guests' pages.
-            await database_sync_to_async(cache.set)(live_key(self.agent_id), content, 60)
+            await database_sync_to_async(self.store_live)(content)
         elif kind == "command_result" and content.get("id"):
             await database_sync_to_async(cache.set)(result_key(content["id"]), content, 60)
+
+    def store_live(self, content):
+        from . import control
+
+        old = cache.get(live_key(self.agent_id))
+        cache.set(live_key(self.agent_id), content, 60)
+        try:
+            control.on_live(self.agent_id, old, content)  # one location at a time
+        except Exception:
+            import logging
+
+            logging.getLogger(__name__).exception("one-location control check failed")
 
     async def guest_command(self, event):
         """A command from a guest's phone, relayed to this agent."""

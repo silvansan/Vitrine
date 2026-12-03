@@ -36,6 +36,8 @@ def send_command(agent, payload, wait=4.0):
     async_to_sync(layer.group_send)(
         agent_group(agent.pk), {"type": "guest.command", "command": {"type": "command", "id": command_id, **payload}}
     )
+    if wait <= 0:
+        return {"ok": True, "sent": True}  # don't wait for the answer
     deadline = time.monotonic() + wait
     while time.monotonic() < deadline:
         result = cache.get(result_key(command_id))

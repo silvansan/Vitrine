@@ -1039,6 +1039,7 @@
       '<div class="req-icon">' + ICON.phone + '</div>' +
       '<h2 id="req-title">' + who + ' asks to project</h2>' +
       '<p id="req-text" class="muted">From their own phone or tablet' + (r.by && r.by !== r.guest ? ' (' + h(r.by) + ')' : '') + '. With control they can put <strong>their own files</strong> on screen, pause, seek and go back to the banner. You can take control back at any time.</p>' +
+      (r.elsewhere ? '<p class="req-elsewhere"><strong>' + who + ' controls ' + h(r.elsewhere) + ' right now.</strong> Giving control here ends it there (one location at a time).</p>' : '') +
       '<div class="req-actions">' +
       '<button type="button" class="btn primary" data-act="control" data-set="' + r.set_id + '" data-on="1">Give control</button>' +
       '<button type="button" class="btn" data-act="control" data-set="' + r.set_id + '" data-on="0">Decline</button>' +
