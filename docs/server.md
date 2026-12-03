@@ -91,7 +91,7 @@ Stack environment variables. Empty or missing means the default. The alert and b
 
 ## Updating
 
-1. **GitHub → Actions → release → Run workflow** (patch by default). It tags the next version, creates the release with the agent `.exe` files, and publishes the server images as `:latest` and `:vX.Y.Z`. Wait until both the *release* and the *build* run inside it are green (about 5–10 minutes).
+1. **GitHub → Actions → release → Run workflow** (patch by default). It tags the next version, creates the release with the agent `.exe` files, and publishes the server images as `:latest` and `:vX.Y.Z`. Wait until both the *release* and the *build* run inside it are green (about 5–10 minutes). The release notes are written from the commits since the previous version and start with **What to update**: the server (redeploy the stack), the vMix PCs (a new agent), or both.
 2. **Portainer → the stack → Pull and redeploy** (tick *Re-pull image and redeploy*). Migrations run on start. If you pasted the compose file into the web editor, compare it with `deploy/docker-compose.yml` first and paste the new one if it changed.
 3. **Each vMix PC**: download `vitrine-agent.exe` (and `vitrine-tray.exe`) from the release and double-click it; it updates the service in place and keeps its settings, pairings and files. Server and agent should run the same version: a newer server with an older agent works, but new features that need the agent (for example guest control) stay off until it is updated.
 4. Check: `/manage/` → Locations & tablets shows each vMix PC online with the new version.

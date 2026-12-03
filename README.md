@@ -72,7 +72,7 @@ How it works inside (data model, vMix control, pairing, offline behaviour, APIs)
 
 ## Releasing
 
-**Actions → release → Run workflow**, choose *patch*, *minor* or *major* (or type an exact version such as `0.2.0`). It tags `main`, creates the GitHub release, attaches the agent files (`vitrine-agent.exe`, `vitrine-tray.exe`, …) and pushes the server images tagged with the version (`latest` follows `main`). The Companion module has the same button in its own repository.
+**Actions → release → Run workflow**, choose *patch*, *minor* or *major* (or type an exact version such as `0.2.0`). It tags `main`, creates the GitHub release, attaches the agent files (`vitrine-agent.exe`, `vitrine-tray.exe`, …) and pushes the server images tagged with the version (`latest` follows `main`). Its notes say what changed and what to update (server, vMix PCs or both) — see `.github/scripts/release-notes.sh`. The Companion module has the same button in its own repository.
 
 ## Development
 
