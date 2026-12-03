@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -70,6 +71,11 @@ func ApplyUpdate(target string) error {
 		_ = os.Rename(backup, target)
 		_ = s.Start()
 		return fmt.Errorf("putting the new version in place: %w", err)
+	}
+	// The matching tray (inside this exe); a running tray restarts itself as the new one.
+	cleanOldTrays(filepath.Dir(target))
+	if err := WriteTray(filepath.Dir(target)); err != nil {
+		log.Printf("update: tray not updated: %v", err)
 	}
 	log.Printf("update: starting the new version")
 	if err := startAndWatch(s); err == nil {

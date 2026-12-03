@@ -280,6 +280,12 @@ func Setup(configPath string, port int) error {
 		}
 	}
 
+	// The tray carried inside the agent (one file to download).
+	cleanOldTrays(dir)
+	if err := WriteTray(dir); err != nil {
+		fmt.Println("warning: tray icon not updated:", err)
+	}
+
 	// Install (or update) the service from the copied exe.
 	cmd := exec.Command(target, "install", "-config", configPath)
 	cmd.Stdout = os.Stdout

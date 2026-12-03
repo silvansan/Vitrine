@@ -10,7 +10,7 @@ The agent is one Windows service (`vitrine-agent.exe`) plus a tray icon (`vitrin
 
 ## 2. Install or update
 
-1. Download the agent zip (from the latest GitHub release or the build artifacts) and unzip it anywhere, e.g. Downloads.
+1. Download **`vitrine-agent.exe`** from the latest GitHub release (it carries the tray icon program inside it; from 0.1.29 that one file is all you need) and put it anywhere, e.g. Downloads.
 2. **Double-click `vitrine-agent.exe`** and allow the Windows permission prompt. It:
    - stops the agent and tray if an older version is running,
    - copies itself and `vitrine-tray.exe` to `C:\Program Files\Vitrine\`,
@@ -29,7 +29,8 @@ From version 0.1.28 the agent updates itself from the GitHub releases; install 0
 - **Install new versions: Automatically** (the default): it checks GitHub every 6 hours and installs a new version **at night (2–5 am)** or **in the first 10 minutes after the PC starts**, and only while nothing is on the projector and no audio plays. **Only when I press Update now** turns that off.
 - **Update now** installs it straight away (it asks first if something is on the projector; the projector keeps what it shows, the tablets reconnect after a few seconds). **Check now** looks for a new version; **What's new** opens the release.
 - How it works: it downloads `vitrine-agent.exe` from the release, checks it against the release's `SHA256SUMS` and that it starts, then the new version stops the service, replaces `C:\Program Files\Vitrine\vitrine-agent.exe` (the old one is kept as `vitrine-agent.old.exe`), starts the service and checks that it keeps running for 20 seconds. If it doesn't, the old version is put back and started. The page then shows "Updated to …" or why it failed; details are in the agent log.
-- It needs the agent installed as the Windows service (the normal install) and access to github.com. The tray (`vitrine-tray.exe`) isn't updated this way; it rarely changes, and a double-click install updates it.
+- It needs the agent installed as the Windows service (the normal install) and access to github.com.
+- The tray icon comes along (from 0.1.29): the agent carries the matching `vitrine-tray.exe` inside it and puts it next to itself on every install and update. A running tray notices the agent has a new version, starts the new tray and closes itself, so the icon blinks once and stays.
 - A failed automatic update is tried again after 24 hours.
 
 ### Tray menu

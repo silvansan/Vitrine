@@ -30,6 +30,10 @@ var iconOff []byte
 
 var base = "http://127.0.0.1:8090"
 
+// Version is set at build time; the tray restarts itself when the agent has another version
+// (an update put the matching tray next to it).
+var Version = "dev"
+
 // alreadyRunning keeps one tray icon per logged-in user.
 func alreadyRunning() bool {
 	name, _ := windows.UTF16PtrFromString(`Local\VitrineTray`)
@@ -38,6 +42,16 @@ func alreadyRunning() bool {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "-version" {
+		fmt.Println(Version)
+		return
+	}
+	if os.Getenv("VITRINE_TRAY_RESTART") != "" {
+		// Started by the old tray, which is closing: wait for its icon to go.
+		for i := 0; i < 40 && alreadyRunning(); i++ {
+			time.Sleep(250 * time.Millisecond)
+		}
+	}
 	if alreadyRunning() {
 		return
 	}
@@ -108,6 +122,7 @@ type companionState struct {
 	} `json:"service"`
 	Agent struct {
 		MediaDir string `json:"media_dir"`
+		Version  string `json:"version"`
 	} `json:"agent"`
 }
 
@@ -123,6 +138,28 @@ func fetch() (*companionState, error) {
 		return nil, err
 	}
 	return &st, nil
+}
+
+// newTray: the agent was updated and the matching tray is next to it: start it and close
+// this one. Only for release builds, and only if the tray file is really another one.
+func newTray(agentVersion string) bool {
+	if Version == "dev" || agentVersion == "" || agentVersion == Version || strings.HasPrefix(agentVersion, "dev") {
+		return false
+	}
+	path := filepath.Join(filepath.Dir(agentExe()), "vitrine-tray.exe")
+	// Is the tray file there really the agent's version? (Otherwise starting it would just
+	// start this version again, over and over.)
+	out, err := exec.Command(path, "-version").Output()
+	if err != nil || strings.TrimSpace(string(out)) != agentVersion {
+		return false
+	}
+	cmd := exec.Command(path)
+	cmd.Env = append(os.Environ(), "VITRINE_TRAY_RESTART=1")
+	if err := cmd.Start(); err != nil {
+		return false
+	}
+	systray.Quit()
+	return true
 }
 
 func onReady() {
@@ -168,6 +205,9 @@ func onReady() {
 				settings.Enable()
 				pair.Enable()
 				mediaDir = st.Agent.MediaDir
+				if newTray(st.Agent.Version) {
+					return
+				}
 				eng := st.Status.Engine
 				label := "Ready"
 				icon := iconNormal

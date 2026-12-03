@@ -67,8 +67,10 @@ jobs:
           VERSION=${RELEASE_TAG#v}
           [[ -n "$RELEASE_TAG" ]] || VERSION=dev-${GITHUB_SHA::7}
           mkdir -p dist
+          # The tray first: the agent carries it inside (one file; updates bring the matching tray).
+          GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -H windowsgui -X main.Version=$VERSION" -o internal/trayexe/vitrine-tray.exe ./cmd/vitrine-tray
+          cp internal/trayexe/vitrine-tray.exe dist/
           GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -X github.com/silvansan/vitrine/agent/internal/app.Version=$VERSION" -o dist/vitrine-agent.exe ./cmd/vitrine-agent
-          GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -H windowsgui" -o dist/vitrine-tray.exe ./cmd/vitrine-tray
           GOOS=windows GOARCH=amd64 go build -ldflags "-s -w" -o dist/vitrine-fakevmix.exe ./cmd/vitrine-fakevmix
           cp config.example.json dist/
           # Agents check their automatic updates against this.
