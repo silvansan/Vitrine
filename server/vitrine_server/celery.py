@@ -25,6 +25,8 @@ def setup_schedule(sender, **kwargs):
         "files-ready-for-tomorrow": {"task": "guestmedia.tasks.check_sync_due", "schedule": 300.0},
         "backup": {"task": "guestmedia.backup.check_backup_due", "schedule": 300.0},
         "morning-summary": {"task": "guestmedia.tasks.check_summary_due", "schedule": 300.0},
+        # Thumbnails made the old way are made again, a few every 2 minutes.
+        "refresh-thumbnails": {"task": "guestmedia.tasks.refresh_thumbnails", "schedule": 120.0},
         # Approve / Reject buttons in Telegram: read the presses (no public webhook needed).
         "telegram-buttons": {"task": "guestmedia.telegram.poll_updates", "schedule": 3.0},
         "disk-space": {"task": "guestmedia.diskusage.check_disk_space", "schedule": 1800.0},

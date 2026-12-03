@@ -10,7 +10,7 @@ from django.core.files import File
 from django.utils import timezone
 
 from .models import MediaAsset
-from .processing import process_file
+from .processing import THUMB_VERSION, process_file
 
 logger = logging.getLogger(__name__)
 
@@ -65,12 +65,60 @@ def process_asset(self, asset_id):
         asset.width = result["width"]
         asset.height = result["height"]
         asset.duration_ms = result["duration_ms"]
+        asset.thumb_version = THUMB_VERSION
         asset.status = MediaAsset.STATUS_READY
         if asset.service and asset.service.auto_approve and asset.approval == MediaAsset.APPROVAL_PENDING:
             asset.approval = MediaAsset.APPROVAL_APPROVED
         asset.save()
     finally:
         shutil.rmtree(result["out_dir"], ignore_errors=True)
+
+
+@shared_task
+def refresh_thumbnails(batch=10):
+    """Make older thumbnails again the current way (processing.THUMB_VERSION): a few at a time,
+    from the upload when it is still there, else from the converted file."""
+    import tempfile
+
+    from PIL import Image, ImageOps
+
+    from .processing import photo_thumbnail, video_thumbnail
+
+    todo = MediaAsset.objects.filter(status=MediaAsset.STATUS_READY, thumb_version__lt=THUMB_VERSION,
+                                     kind__in=["photo", "video"]).order_by("-pk")[:batch]
+    done = 0
+    for asset in todo:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "thumb.jpg"
+            try:
+                sources = [f for f in (asset.original, asset.processed) if f and f.storage.exists(f.name)]
+                made = False
+                for source in sources:
+                    try:
+                        if asset.kind == "photo":
+                            if asset.processed and source.name == asset.processed.name:
+                                break  # the converted photo has the blurred bands: keep the old thumbnail
+                            with Image.open(source.path) as opened:
+                                image = ImageOps.exif_transpose(opened)
+                                image.load()
+                            photo_thumbnail(image, out)
+                        else:
+                            video_thumbnail(source.path, out, asset.duration_ms or 0)
+                        made = True
+                        break
+                    except Exception:
+                        logger.info("thumbnail of %s from %s failed", asset.pk, source.name, exc_info=True)
+                if made:
+                    if asset.thumb:
+                        asset.thumb.delete(save=False)
+                    _store(asset, "thumb", out, f"library/{asset.pk}/thumb.jpg")
+                    done += 1
+            except Exception:
+                logger.exception("refreshing the thumbnail of %s", asset.pk)
+        # Also when it couldn't be made: don't try again and again.
+        asset.thumb_version = THUMB_VERSION
+        asset.save(update_fields=["thumb", "thumb_version"])
+    return done
 
 
 def delete_asset_files(asset):

@@ -24,6 +24,8 @@ def asset_entry(asset):
         "height": asset.height,
         "file": reverse("agent-file", args=[asset.pk, "processed"]),
         "thumb": reverse("agent-file", args=[asset.pk, "thumb"]),
+        # Changes when the thumbnail is made again (the vMix PC then fetches it again).
+        "thumb_rev": asset.thumb_version,
         "filmstrip": reverse("agent-file", args=[asset.pk, "filmstrip"]) if asset.filmstrip else "",
         "filmstrip_count": asset.filmstrip_count,
         "filmstrip_cols": asset.filmstrip_cols,

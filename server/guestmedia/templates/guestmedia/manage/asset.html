@@ -14,7 +14,7 @@
   {% if asset.status == 'ready' and asset.kind == 'video' %}
     <video controls preload="metadata" src="{% url 'manage-asset-file' asset.pk 'processed' %}" class="preview"></video>
   {% elif asset.status == 'ready' and asset.kind == 'audio' %}
-    {% if asset.thumb %}<img class="preview" src="{% url 'manage-asset-file' asset.pk 'thumb' %}" alt="">{% endif %}
+    {% if asset.thumb %}<img class="preview" src="{% url 'manage-asset-file' asset.pk 'thumb' %}?v={{ asset.thumb_version }}" alt="">{% endif %}
     <audio controls preload="metadata" src="{% url 'manage-asset-file' asset.pk 'processed' %}" style="width:100%;margin-top:8px"></audio>
   {% elif asset.status == 'ready' %}
     <img class="preview" src="{% url 'manage-asset-file' asset.pk 'processed' %}" alt="">

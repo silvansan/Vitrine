@@ -89,7 +89,7 @@ def asset_for_guest(asset, guest):
         "private": asset.private,
         "mine": asset.uploaded_by_id == person.id,
         "duration_ms": asset.duration_ms,
-        "thumb": f"/g/{person.token}/thumb/{asset.pk}{q}" if asset.thumb else "",
+        "thumb": f"/g/{person.token}/thumb/{asset.pk}{q}&v={asset.thumb_version}" if asset.thumb else "",
         "file": f"/g/{person.token}/file/{asset.pk}{q}" if asset.processed and asset.status == MediaAsset.STATUS_READY else "",
         "when": when,
         "group": group,

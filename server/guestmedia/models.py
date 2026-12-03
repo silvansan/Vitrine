@@ -449,6 +449,8 @@ class MediaAsset(models.Model):
     processed_size = models.BigIntegerField(default=0)
     sha256 = models.CharField(max_length=64, blank=True)
     thumb = models.FileField(max_length=500, blank=True)
+    # How the thumbnail was made (processing.THUMB_VERSION); older ones are made again.
+    thumb_version = models.PositiveSmallIntegerField(default=0)
     filmstrip = models.FileField(max_length=500, blank=True)
     filmstrip_count = models.PositiveIntegerField(default=0)
     filmstrip_cols = models.PositiveIntegerField(default=0)

@@ -149,6 +149,9 @@ func (s *Syncer) run(ctx context.Context) {
 	for _, a := range assets {
 		if f, ok := files[a.ID]; ok && f.SHA256 == a.SHA256 && exists(f.Path) && exists(f.Thumb) {
 			done++
+			if f.Thumb != s.thumbPath(&a) {
+				s.refreshThumb(ctx, &a, f) // a new thumbnail for a file already here
+			}
 		} else {
 			pending += a.Size
 			missing = append(missing, a.ID)
@@ -201,6 +204,34 @@ func (s *Syncer) run(ctx context.Context) {
 	}
 }
 
+// thumbPath is where an asset's thumbnail is kept; a new thumbnail (ThumbRev) gets a new name.
+func (s *Syncer) thumbPath(a *model.Asset) string {
+	name := fmt.Sprintf("%d-%s.jpg", a.ID, short(a.SHA256))
+	if a.ThumbRev > 0 {
+		name = fmt.Sprintf("%d-%s-t%d.jpg", a.ID, short(a.SHA256), a.ThumbRev)
+	}
+	return filepath.Join(s.DataDir, "thumbs", name)
+}
+
+// refreshThumb fetches a thumbnail that was made again on the server (the file itself is
+// unchanged), and removes the old one.
+func (s *Syncer) refreshThumb(ctx context.Context, a *model.Asset, f store.LocalFile) {
+	path := s.thumbPath(a)
+	if err := s.Client.Download(ctx, a.Thumb, path, nil); err != nil {
+		log.Printf("thumbnail %s: %v", a.Name, err)
+		return
+	}
+	old := f.Thumb
+	_ = s.Store.Update(func(st *store.State) {
+		if lf := st.Files[a.ID]; lf != nil {
+			lf.Thumb = path
+		}
+	})
+	if old != "" && old != path {
+		_ = os.Remove(old)
+	}
+}
+
 func exists(path string) bool {
 	if path == "" {
 		return false
@@ -247,7 +278,7 @@ func (s *Syncer) fetch(ctx context.Context, a *model.Asset) (*store.LocalFile, e
 	local := &store.LocalFile{Path: dest, SHA256: a.SHA256}
 	thumbDir := filepath.Join(s.DataDir, "thumbs")
 	_ = os.MkdirAll(thumbDir, 0o755)
-	local.Thumb = filepath.Join(thumbDir, fmt.Sprintf("%d-%s.jpg", a.ID, short(a.SHA256)))
+	local.Thumb = s.thumbPath(a)
 	if !exists(local.Thumb) {
 		if err := s.Client.Download(ctx, a.Thumb, local.Thumb, nil); err != nil {
 			return nil, fmt.Errorf("thumbnail: %w", err)

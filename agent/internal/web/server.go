@@ -531,7 +531,7 @@ func (s *Server) catalog(sc *store.Screen) map[string]any {
 					}
 					if f != nil && f.SHA256 == a.SHA256 {
 						ta.Ready = true
-						ta.Thumb = fmt.Sprintf("/m/thumb/%d?v=%s", a.ID, shortSHA(a.SHA256))
+						ta.Thumb = fmt.Sprintf("/m/thumb/%d?v=%s-%d", a.ID, shortSHA(a.SHA256), a.ThumbRev)
 						if f.Filmstrip != "" {
 							ta.Filmstrip = fmt.Sprintf("/m/filmstrip/%d?v=%s", a.ID, shortSHA(a.SHA256))
 						}

@@ -1626,3 +1626,98 @@ class OneLocationTests(TestCase):
                                         "{}", content_type="application/json")
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(sent.call_args[0][1]["elsewhere"], "Zurich hall")
+
+
+class ThumbnailTests(TestCase):
+    """Thumbnails show the picture, not black bars or blurred bands."""
+
+    def dark_rows(self, path):
+        from PIL import Image
+
+        with Image.open(path) as img:
+            img = img.convert("L")
+            w, h = img.size
+            rows = [sum(img.getpixel((x, y)) for x in range(0, w, 8)) / len(range(0, w, 8)) for y in range(h)]
+        return sum(1 for r in rows if r < 12), h
+
+    def test_letterboxed_video(self):
+        import subprocess
+        import tempfile
+        from pathlib import Path
+
+        from .processing import THUMB_H, THUMB_W, video_thumbnail
+
+        tmp = Path(tempfile.mkdtemp())
+        src = tmp / "film.mp4"
+        # A widescreen film with black bars baked in, fading in from black.
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+                        "color=black:s=1920x1080:d=8[bg];testsrc2=s=1920x800:d=8:r=25[fg];[bg][fg]overlay=0:140,fade=in:0:25",
+                        "-c:v", "libx264", "-preset", "ultrafast", str(src)], check=True)
+        thumb = tmp / "thumb.jpg"
+        video_thumbnail(src, thumb, 8000)
+        dark, height = self.dark_rows(thumb)
+        self.assertEqual(height, THUMB_H)
+        self.assertLess(dark, 3, "the black bars (and the black first frame) should not be in the thumbnail")
+        from PIL import Image
+
+        with Image.open(thumb) as img:
+            self.assertEqual(img.size, (THUMB_W, THUMB_H))
+
+    def test_photo_thumbnails(self):
+        import tempfile
+        from pathlib import Path
+
+        from PIL import Image
+
+        from .processing import process_photo
+
+        tmp = Path(tempfile.mkdtemp())
+        # A 4:3 photo fills the tile (no bands).
+        Image.new("RGB", (1600, 1200), (200, 40, 40)).save(tmp / "wide.jpg")
+        with Image.open(process_photo(tmp / "wide.jpg", tmp)["thumb"]) as img:
+            for p in [(2, 2), (img.width - 3, img.height - 3)]:
+                r, g, b = img.getpixel(p)
+                self.assertGreater(r, 150)
+                self.assertLess(g, 90)
+        # A portrait photo is shown whole (its top and bottom are in the thumbnail).
+        portrait = Image.new("RGB", (900, 1600), (40, 40, 200))
+        for y in range(0, 60):
+            for x in range(900):
+                portrait.putpixel((x, y), (250, 250, 0))  # yellow top edge
+        portrait.save(tmp / "tall.jpg")
+        out = tmp / "t2"
+        out.mkdir()
+        with Image.open(process_photo(tmp / "tall.jpg", out)["thumb"]) as img:
+            r, g, b = img.getpixel((img.width // 2, 3))
+            self.assertGreater(r + g, 400, "the top of a portrait photo must not be cropped away")
+
+    def test_refresh_and_manifest(self):
+        import tempfile
+        from pathlib import Path
+
+        from django.core.files import File
+        from PIL import Image
+
+        from .processing import THUMB_VERSION
+        from .tasks import refresh_thumbnails
+
+        org = Organization.objects.create(name="Main")
+        asset = MediaAsset.objects.create(owner_name="Maria", organization=org, original_name="p.jpg", kind="photo",
+                                          status="ready", approval="approved", sha256="x")
+        tmp = Path(tempfile.mkdtemp())
+        Image.new("RGB", (1600, 1200), (40, 200, 40)).save(tmp / "p.jpg")
+        Image.new("RGB", (480, 270), (0, 0, 0)).save(tmp / "old.jpg")
+        with open(tmp / "p.jpg", "rb") as f:
+            asset.original.save("p.jpg", File(f), save=False)
+        with open(tmp / "old.jpg", "rb") as f:
+            asset.thumb.save("thumb.jpg", File(f), save=False)
+        asset.save()
+        self.assertEqual(refresh_thumbnails(), 1)
+        asset.refresh_from_db()
+        self.assertEqual(asset.thumb_version, THUMB_VERSION)
+        with Image.open(asset.thumb.path) as img:
+            self.assertGreater(img.getpixel((240, 135))[1], 150)  # green now, not the old black
+        self.assertEqual(refresh_thumbnails(), 0)  # nothing left
+        from .manifest import asset_entry
+
+        self.assertEqual(asset_entry(asset)["thumb_rev"], THUMB_VERSION)

@@ -103,6 +103,7 @@ type Asset struct {
 	Height              int      `json:"height"`
 	File                string   `json:"file"`
 	Thumb               string   `json:"thumb"`
+	ThumbRev            int      `json:"thumb_rev"` // changes when the thumbnail is made again
 	Filmstrip           string   `json:"filmstrip"`
 	FilmstripCount      int      `json:"filmstrip_count"`
 	FilmstripCols       int      `json:"filmstrip_cols"`

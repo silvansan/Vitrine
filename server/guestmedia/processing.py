@@ -36,6 +36,9 @@ TARGET_W = 1920
 TARGET_H = 1080
 THUMB_W = 480
 THUMB_H = 270
+# Raised when thumbnails are made differently: older ones are made again in the background
+# (tasks.refresh_thumbnails) and the vMix PCs fetch them again (manifest thumb_rev).
+THUMB_VERSION = 2
 FRAME_W = 192
 FRAME_H = 108
 FILMSTRIP_COLS = 10
@@ -138,6 +141,26 @@ def fit_on_blurred_canvas(image):
     return background
 
 
+# Pictures at least this wide fill the tile (cropped a little); narrower ones (portrait) are
+# shown whole on a blurred copy of themselves, or a crop would hide most of them.
+FILL_MIN_ASPECT = 1.2
+
+
+def photo_thumbnail(image, thumb):
+    """Landscape: the picture itself filling the tile. Portrait: the whole picture at full
+    height on a blurred copy of itself (no black bands)."""
+    image = image.convert("RGB")
+    if image.width / max(1, image.height) < FILL_MIN_ASPECT:
+        fit_on_blurred_canvas(image).resize((THUMB_W, THUMB_H), Image.LANCZOS).save(thumb, "JPEG", quality=82)
+        return
+    scale = max(THUMB_W / image.width, THUMB_H / image.height)
+    w, h = max(1, math.ceil(image.width * scale)), max(1, math.ceil(image.height * scale))
+    cover = image.resize((w, h), Image.LANCZOS)
+    left = (w - THUMB_W) // 2
+    top = int((h - THUMB_H) * 0.35)
+    cover.crop((left, top, left + THUMB_W, top + THUMB_H)).save(thumb, "JPEG", quality=82)
+
+
 def process_photo(src, out_dir):
     with Image.open(src) as opened:
         image = ImageOps.exif_transpose(opened)
@@ -146,7 +169,7 @@ def process_photo(src, out_dir):
     processed = out_dir / "photo.jpg"
     canvas.save(processed, "JPEG", quality=90, optimize=True)
     thumb = out_dir / "thumb.jpg"
-    canvas.resize((THUMB_W, THUMB_H), Image.LANCZOS).save(thumb, "JPEG", quality=82)
+    photo_thumbnail(image, thumb)
     return {"processed": processed, "thumb": thumb, "width": TARGET_W, "height": TARGET_H, "duration_ms": 0}
 
 
@@ -256,21 +279,20 @@ def process_video(src, out_dir, progress=None, preset="ultrafast"):
     )
     if progress:
         progress(1.0, "finishing")
-    return finish_video(processed, out_dir, passed_through=False)
+    return finish_video(processed, out_dir, passed_through=False, source=src)
 
 
-def finish_video(processed, out_dir, passed_through):
+def finish_video(processed, out_dir, passed_through, source=None):
     info = probe(processed)
     duration_ms = int(float(info.get("format", {}).get("duration") or 0) * 1000)
 
     thumb = out_dir / "thumb.jpg"
-    seek = max(0.0, min(1.0, duration_ms / 3000.0))
-    run(
-        [
-            "ffmpeg", "-y", "-hide_banner", "-ss", f"{seek:.2f}", "-i", str(processed),
-            "-frames:v", "1", "-vf", f"scale={THUMB_W}:{THUMB_H}", "-q:v", "4", str(thumb),
-        ]
-    )
+    # From the upload when it was converted: the converted video has blurred bands around a
+    # picture of another shape; the upload has just the picture.
+    try:
+        video_thumbnail(source or processed, thumb, duration_ms)
+    except ProcessingError:
+        video_thumbnail(processed, thumb, duration_ms)
 
     filmstrip, count, cols, interval_ms = make_filmstrip(processed, out_dir, duration_ms)
     return {
@@ -285,6 +307,87 @@ def finish_video(processed, out_dir, passed_through):
         "height": TARGET_H,
         "duration_ms": duration_ms,
     }
+
+
+def display_size(video):
+    """Width and height as shown (phone videos are often stored sideways with a rotation)."""
+    info = probe(video)
+    stream = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), {})
+    w, h = int(stream.get("width") or 0), int(stream.get("height") or 0)
+    rotation = 0
+    try:
+        rotation = int(float((stream.get("tags") or {}).get("rotate") or 0))
+    except ValueError:
+        pass
+    for side in stream.get("side_data_list") or []:
+        if "rotation" in side:
+            try:
+                rotation = int(float(side["rotation"]))
+            except (TypeError, ValueError):
+                pass
+    if abs(rotation) % 180 == 90:
+        w, h = h, w
+    return w, h
+
+
+def picture_area(video, start_s, seconds=3.0):
+    """The part of the frame with picture, without black bars baked into the video
+    (a widescreen film in 16:9, a portrait phone video with black sides): (w, h, x, y) or None."""
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-ss", f"{start_s:.2f}", "-i", str(video), "-t", f"{seconds:.1f}",
+             "-vf", "cropdetect=limit=24:round=2:reset=0", "-an", "-f", "null", "-"],
+            capture_output=True, text=True, timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = None
+    for line in result.stderr.splitlines():
+        if "crop=" in line:
+            found = line.rsplit("crop=", 1)[1].split()[0]
+    if not found:
+        return None
+    try:
+        w, h, x, y = (int(v) for v in found.split(":"))
+    except ValueError:
+        return None
+    full_w, full_h = display_size(video)
+    if w <= 0 or h <= 0 or not full_w or not full_h:
+        return None
+    # Only real bars (at least 4 % of the frame), and never more than 3/4 of it (a dark scene).
+    if (full_h - h) < full_h * 0.04 and (full_w - w) < full_w * 0.04:
+        return None
+    if w < full_w * 0.25 or h < full_h * 0.25:
+        return None
+    return w, h, x, y
+
+
+def video_thumbnail(video, thumb, duration_ms):
+    """A frame that shows what the video is: past the first seconds (often black or a fade),
+    the most typical of the next frames, black bars cut away, filling the tile."""
+    duration_s = duration_ms / 1000.0
+    start = min(max(0.0, duration_s * 0.1), 5.0) if duration_s > 2 else 0.0
+    area = picture_area(video, start)
+    first = "thumbnail=n=50"
+    if area:
+        w, h, x, y = area
+        first = f"crop={w}:{h}:{x}:{y},{first}"
+        aspect = w / h
+    else:
+        full_w, full_h = display_size(video)
+        aspect = full_w / full_h if full_h else 16 / 9
+    if aspect >= FILL_MIN_ASPECT:
+        graph = (f"{first},scale={THUMB_W}:{THUMB_H}:force_original_aspect_ratio=increase,"
+                 f"crop={THUMB_W}:{THUMB_H}")
+    else:
+        # Portrait: the whole picture, on a blurred copy of itself.
+        graph = (f"{first},split[a][b];"
+                 f"[a]scale={THUMB_W}:{THUMB_H}:force_original_aspect_ratio=increase,crop={THUMB_W}:{THUMB_H},"
+                 f"boxblur=20:2,eq=brightness=-0.12[bg];"
+                 f"[b]scale={THUMB_W}:{THUMB_H}:force_original_aspect_ratio=decrease[fg];"
+                 f"[bg][fg]overlay=(W-w)/2:(H-h)/2")
+    run(["ffmpeg", "-y", "-hide_banner", "-ss", f"{start:.2f}", "-i", str(video),
+         "-frames:v", "1", "-filter_complex", graph, "-q:v", "4", str(thumb)])
 
 
 def make_filmstrip(video, out_dir, duration_ms):

@@ -65,7 +65,7 @@
   <div class="tiles">
     {% for a in pending %}
       <div class="tile">
-        {% if a.thumb %}<img src="{% url 'manage-asset-file' a.pk 'thumb' %}" alt="">{% else %}<div class="ph"{% if a.status == 'processing' %} data-progress="{{ a.pk }}" data-thumb="{% url 'manage-asset-file' a.pk 'thumb' %}"{% endif %}>{{ a.get_status_display }}</div>{% endif %}
+        {% if a.thumb %}<img src="{% url 'manage-asset-file' a.pk 'thumb' %}?v={{ a.thumb_version }}" alt="">{% else %}<div class="ph"{% if a.status == 'processing' %} data-progress="{{ a.pk }}" data-thumb="{% url 'manage-asset-file' a.pk 'thumb' %}"{% endif %}>{{ a.get_status_display }}</div>{% endif %}
         <div class="tile-body">
           <a href="{% url 'manage-asset' a.pk %}">{{ a.original_name }}</a>
           <div class="muted">{{ a.owner_name }} · {{ a.get_kind_display|default:"…" }}</div>
@@ -92,7 +92,7 @@
       <div class="strip">
         {% for item in s.items.all %}
           <a href="{% url 'manage-asset' item.asset.pk %}" title="{{ item.asset.original_name }} · {{ item.asset.get_approval_display }}" class="mini {{ item.asset.approval }}">
-            {% if item.asset.thumb %}<img src="{% url 'manage-asset-file' item.asset.pk 'thumb' %}" alt="{{ item.asset.original_name }}">{% else %}<span>{{ item.asset.get_status_display }}</span>{% endif %}
+            {% if item.asset.thumb %}<img src="{% url 'manage-asset-file' item.asset.pk 'thumb' %}?v={{ item.asset.thumb_version }}" alt="{{ item.asset.original_name }}">{% else %}<span>{{ item.asset.get_status_display }}</span>{% endif %}
             <em>{{ forloop.counter }}</em>
           </a>
         {% empty %}
