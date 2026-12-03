@@ -437,17 +437,34 @@
     }
   });
 
-  function poll() {
-    get('live').then(function (data) {
-      var wasControl = control();
-      live = data;
-      if (!wasControl && live.control) { sim = null; toast('You control the screen now.'); }
-      if (wasControl && !live.control) toast('The production desk took control back.');
-      render();
-    }).catch(function () {}).then(function () { setTimeout(poll, 1000); });
+  function gotLive(data) {
+    if (!data || data.ok === false) return;
+    var wasControl = control();
+    live = data;
+    if (!wasControl && live.control) { sim = null; toast('You control the screen now.'); }
+    if (wasControl && !live.control) toast('The production desk took control back.');
+    render();
   }
 
-  get('state').then(function (data) { state = data; render(); poll(); });
+  // Changes are pushed over a WebSocket; while it is open, the page only checks every 15 s
+  // (in case a push was missed), otherwise every second as before.
+  var socketOpen = false;
+  function connect() {
+    if (!window.WebSocket) return;
+    var ws;
+    try {
+      ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/guest/' + token + '/' + q);
+    } catch (err) { return; }
+    ws.onopen = function () { socketOpen = true; };
+    ws.onmessage = function (ev) { try { gotLive(JSON.parse(ev.data)); } catch (err) { /* ignore */ } };
+    ws.onclose = function () { socketOpen = false; setTimeout(connect, 5000); };
+  }
+
+  function poll() {
+    get('live').then(gotLive).catch(function () {}).then(function () { setTimeout(poll, socketOpen ? 15000 : 1000); });
+  }
+
+  get('state').then(function (data) { state = data; render(); poll(); connect(); });
   setInterval(function () { if (sim && !sim.paused) render(); }, 500);
   // Keep the screen on while this view is open (https, so the Wake Lock API works).
   if (navigator.wakeLock) {

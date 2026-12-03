@@ -1753,3 +1753,55 @@ class ThumbnailTests(TestCase):
         from .manifest import asset_entry
 
         self.assertEqual(asset_entry(asset)["thumb_rev"], THUMB_VERSION)
+
+
+class GuestLiveSocketTests(TransactionTestCase):
+    """The guest's tablet view gets the live state pushed over a WebSocket."""
+
+    def test_push_and_pin(self):
+        from asgiref.sync import async_to_sync
+        from channels.layers import get_channel_layer
+        from channels.testing import WebsocketCommunicator
+        from django.core.cache import cache
+
+        from vitrine_server.asgi import application
+
+        from .consumers import live_group
+        from .relay import live_key
+
+        cache.clear()
+        org = Organization.objects.create(name="Main")
+        agent, _ = Agent.create_with_token("Hall PC")
+        location = Location.objects.create(organization=org, name="Hall", agent=agent)
+        event = Service.objects.create(name="Sunday", starts_on=timezone.localdate(), location=location)
+        guest = make_guest(event, "Dan")
+        person = guest.person
+        cache.set(live_key(agent.pk), {"type": "live", "controls": [], "requests": [], "service_id": event.pk,
+                                       "engine": {}}, 60)
+        path = f"/ws/guest/{person.token}/?e={event.pk}"
+        set_id = guest.get_set().pk
+
+        async def run():
+            # No PIN cookie: refused.
+            stranger = WebsocketCommunicator(application, path)
+            connected, _ = await stranger.connect()
+            self.assertFalse(connected)
+            # With the device cookie from entering the PIN.
+            cookie = f"{self.cookie_name}={self.cookie_value}".encode()
+            ws = WebsocketCommunicator(application, path, headers=[(b"cookie", cookie)])
+            connected, _ = await ws.connect()
+            self.assertTrue(connected)
+            first = await ws.receive_json_from(timeout=5)
+            self.assertFalse(first.get("control"))
+            # The vMix PC reports Dan has control: pushed.
+            cache.set(live_key(agent.pk), {"type": "live", "controls": [set_id], "requests": [],
+                                           "service_id": event.pk, "engine": {}}, 60)
+            await get_channel_layer().group_send(live_group(agent.pk), {"type": "live.changed"})
+            pushed = await ws.receive_json_from(timeout=5)
+            self.assertTrue(pushed.get("control"))
+            await ws.disconnect()
+
+        enter_pin(self.client, guest)
+        self.cookie_name = f"vitrine_p{person.pk}"
+        self.cookie_value = self.client.cookies[self.cookie_name].value
+        async_to_sync(run)()
