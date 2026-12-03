@@ -841,3 +841,23 @@ class Favorite(models.Model):
     class Meta:
         unique_together = [("person", "asset")]
         ordering = ["-created"]
+
+
+class TelegramMessage(models.Model):
+    """A Telegram message with buttons (an upload to approve, a request for the screen), so it
+    can be updated when the same thing is answered elsewhere (Library, back tablet)."""
+
+    KIND_UPLOAD = "upload"  # object_id: MediaAsset
+    KIND_CONTROL = "control"  # object_id: MediaSet
+
+    kind = models.CharField(max_length=10)
+    object_id = models.PositiveIntegerField()
+    chat_id = models.CharField(max_length=40)
+    message_id = models.BigIntegerField()
+    text = models.TextField(blank=True)  # without the "Waiting for approval." line
+    photo = models.BooleanField(default=False)  # a photo with a caption (else a text message)
+    resolved = models.BooleanField(default=False)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["kind", "object_id", "resolved"])]

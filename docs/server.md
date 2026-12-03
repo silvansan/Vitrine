@@ -127,7 +127,7 @@ Vitrine can tell your team when something needs them, by **Telegram** and/or **e
 
 Each organization chooses which of these it wants on **Organization → Alerts to the team**.
 
-**Approving from Telegram**: anyone in the linked chat can press Approve or Reject (uploads) or Allow or Refuse (screen control); the message then shows *✅ Approved by Ana* (or *❌ Rejected by …*) and its buttons go away, so the others see it was handled. Presses from any other chat are refused. The scheduler reads the presses every few seconds (with `getUpdates`, so no webhook and nothing reachable from outside is needed); without the scheduler running, the buttons don't react.
+**Approving from Telegram**: anyone in the linked chat can press Approve or Reject (uploads) or Allow or Refuse (screen control); the message then shows *✅ Approved by Ana* (or *❌ Rejected by …*) and its buttons go away, so the others see it was handled. The same happens when it is answered elsewhere: an upload approved, rejected or deleted in the Library (*✅ Approved in the Library by Ana*), a request for the screen answered on the back tablet (*✅ Allowed on the back tablet*, or *❌ Not allowed* when it was refused or expired). Presses from any other chat are refused. The scheduler reads the presses every few seconds (with `getUpdates`, so no webhook and nothing reachable from outside is needed); without the scheduler running, the buttons don't react.
 
 Everything is set up in the web interface; nothing has to go into the stack.
 

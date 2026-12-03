@@ -401,7 +401,19 @@ def approve(request, pk):
     elif decision == "reject":
         asset.approval = MediaAsset.APPROVAL_REJECTED
     asset.save(update_fields=["approval"])
+    _telegram_answered([asset.pk], decision, request.user)
     return redirect(request.POST.get("next") or "manage-library")
+
+
+def _telegram_answered(asset_ids, decision, user):
+    """Uploads answered in the Library: their Telegram messages say so and lose their buttons."""
+    from . import telegram
+
+    who = user.get_full_name() or user.get_username()
+    outcome = {"approve": f"✅ Approved in the Library by {who}", "reject": f"❌ Rejected in the Library by {who}",
+               "delete": f"🗑 Deleted in the Library by {who}"}.get(decision)
+    if outcome and asset_ids:
+        telegram.resolve_later.delay("upload", list(asset_ids), outcome)
 
 
 @org_view
@@ -451,6 +463,7 @@ def library(request):
                 count = selected.update(deleted_at=timezone.now())
                 SetItem.objects.filter(asset__in=ids).delete()
                 notify_agents()
+                _telegram_answered(list(ids), "delete", request.user)
                 messages.success(request, f"Moved {count} file(s) to the trash.")
         elif action == "restore":
             selected.update(deleted_at=None)
@@ -465,6 +478,7 @@ def library(request):
             for asset in selected:
                 asset.approval = MediaAsset.APPROVAL_APPROVED if action == "approve" else MediaAsset.APPROVAL_REJECTED
                 asset.save(update_fields=["approval"])
+            _telegram_answered([a.pk for a in selected], action, request.user)
             messages.success(request, "Updated.")
         elif action in ("private", "public"):
             for asset in selected:

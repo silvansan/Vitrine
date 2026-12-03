@@ -205,6 +205,37 @@ def upload_caption(asset):
     return "\n".join(parts)[:1000]
 
 
+def remember(kind, object_id, chat_id, sent, text, photo=False):
+    """Keep a message with buttons, to update it when answered elsewhere (see resolve)."""
+    from .models import TelegramMessage
+
+    try:
+        TelegramMessage.objects.create(kind=kind, object_id=object_id, chat_id=str(chat_id),
+                                       message_id=int(sent["message_id"]), text=text, photo=photo)
+    except (KeyError, TypeError, ValueError):
+        pass
+    return sent
+
+
+def resolve(kind, object_ids, outcome, chat_id=None, message_id=None):
+    """The thing was answered: put the outcome under the message(s) and take the buttons away.
+    chat_id/message_id: a message already edited by its own button (only marked here)."""
+    from .models import TelegramMessage
+
+    found = TelegramMessage.objects.filter(kind=kind, object_id__in=list(object_ids), resolved=False)
+    for msg in found:
+        if not (chat_id is not None and str(msg.chat_id) == str(chat_id) and msg.message_id == message_id):
+            field = "caption" if msg.photo else "text"
+            try:
+                api("editMessageCaption" if msg.photo else "editMessageText", chat_id=msg.chat_id,
+                    message_id=msg.message_id, reply_markup={"inline_keyboard": []},
+                    **{field: f"{msg.text}\n{outcome}"[:1000]})
+            except TelegramError:
+                pass  # deleted in Telegram, or too old to edit
+        msg.resolved = True
+        msg.save(update_fields=["resolved"])
+
+
 def send_upload(chat_id, asset):
     """One upload as a photo (or text) with Approve / Reject / Open buttons."""
     markup = approval_buttons(asset)
@@ -216,10 +247,13 @@ def send_upload(chat_id, asset):
                 thumb = f.read()
     except OSError:
         thumb = None
+    base = caption.replace("Waiting for approval.", "").rstrip()
     if thumb:
-        return api("sendPhoto", chat_id=chat_id, caption=caption, reply_markup=markup,
+        sent = api("sendPhoto", chat_id=chat_id, caption=caption, reply_markup=markup,
                    files={"photo": ("thumb.jpg", thumb)})
-    return api("sendMessage", chat_id=chat_id, text=caption, reply_markup=markup)
+        return remember("upload", asset.pk, chat_id, sent, base, photo=True)
+    sent = api("sendMessage", chat_id=chat_id, text=caption, reply_markup=markup)
+    return remember("upload", asset.pk, chat_id, sent, base)
 
 
 def send_control_request(chat_id, guest, text):
@@ -229,7 +263,8 @@ def send_control_request(chat_id, guest, text):
         {"text": "✅ Allow", "callback_data": f"ca:{set_id}"},
         {"text": "❌ Refuse", "callback_data": f"cr:{set_id}"},
     ]]}
-    return api("sendMessage", chat_id=chat_id, text=text[:1000], reply_markup=markup)
+    sent = api("sendMessage", chat_id=chat_id, text=text[:1000], reply_markup=markup)
+    return remember("control", set_id, chat_id, sent, text[:1000])
 
 
 def handle_control_button(press, action, set_id, chat_id, who, message):
@@ -269,6 +304,8 @@ def handle_control_button(press, action, set_id, chat_id, who, message):
             reply_markup={"inline_keyboard": []}, text=f"{text}\n{outcome}"[:1000])
     except TelegramError:
         pass
+    # Other messages about the same request (asked twice): answered too.
+    resolve("control", [media_set.pk], outcome, chat_id=chat_id, message_id=message.get("message_id"))
 
 
 def handle_button(press):
@@ -306,6 +343,7 @@ def handle_button(press):
             **{field: f"{caption}\n{result}"[:1000]})
     except TelegramError:
         pass
+    resolve("upload", [asset.pk], result, chat_id=chat_id, message_id=message.get("message_id"))
 
 
 try:
@@ -314,6 +352,12 @@ except ImportError:  # pragma: no cover
     shared_task = None
 
 if shared_task:
+    @shared_task
+    def resolve_later(kind, object_ids, outcome):
+        """resolve() from a web page, without making it wait for Telegram."""
+        if config.telegram_token():
+            resolve(kind, object_ids, outcome)
+
     @shared_task
     def poll_updates():
         """Every few seconds (scheduler): pick up button presses without a public webhook."""

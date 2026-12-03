@@ -1360,6 +1360,38 @@ class MoreAlertsTests(TestCase):
         answers = [p for m, p, _f in self.calls if m == "answerCallbackQuery"]
         self.assertIn("didn't answer", answers[-1]["text"])
 
+    def test_answered_elsewhere_updates_telegram(self):
+        from django.contrib.auth.models import User
+
+        from . import alerts, control
+        from .tasks import check_pending_uploads
+
+        # An upload alert, then the upload is approved in the Library.
+        asset = MediaAsset.objects.create(owner_name="Maria", organization=self.org, original_name="a.jpg", kind="photo",
+                                          status="ready", approval="pending")
+        check_pending_uploads()
+        User.objects.create_superuser("ana", "a@example.org", "pw", first_name="Ana")
+        self.client.login(username="ana", password="pw")
+        self.client.post(f"/manage/asset/{asset.pk}/approve", {"decision": "approve"})
+        asset.refresh_from_db()
+        self.assertEqual(asset.approval, "approved")
+        edits = [p for m, p, _f in self.calls if m in ("editMessageText", "editMessageCaption")]
+        self.assertTrue(edits, "the Telegram message should be updated")
+        self.assertIn("Approved in the Library by Ana", edits[-1].get("text") or edits[-1].get("caption"))
+        self.assertEqual(edits[-1]["reply_markup"], {"inline_keyboard": []})
+        # Answered once: approving again doesn't edit again.
+        count = len(edits)
+        self.client.post(f"/manage/asset/{asset.pk}/approve", {"decision": "reject"})
+        self.assertEqual(len([1 for m, *_ in self.calls if m in ("editMessageText", "editMessageCaption")]), count)
+
+        # A control request answered on the back tablet.
+        guest = make_guest(self.event, "Pastor Dan")
+        alerts.control_requested(guest.person, self.event)
+        set_id = guest.get_set().pk
+        control.on_live(self.agent.pk, {"controls": [], "requests": [set_id]}, {"controls": [set_id], "requests": []})
+        edits = [p for m, p, _f in self.calls if m == "editMessageText"]
+        self.assertIn("Allowed on the back tablet", edits[-1]["text"])
+
     def test_conversion_failed_and_first_upload(self):
         from . import alerts
 
