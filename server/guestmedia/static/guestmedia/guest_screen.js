@@ -127,6 +127,18 @@
     return { cols: window.innerWidth < 520 ? Math.min(l[0], 2) : l[0], rows: rows };
   }
 
+  // Closed tips stay closed on this tablet (the practice one and the "you control the screen"
+  // one separately, so getting control still shows its tip once).
+  var closedTips = {};
+  function tipClosed(kind) {
+    if (closedTips[kind]) return true;
+    try { return localStorage.getItem('vitrine-tip-' + kind) === '1'; } catch (e) { return false; }
+  }
+  function closeTip(kind) {
+    closedTips[kind] = true;
+    try { localStorage.setItem('vitrine-tip-' + kind, '1'); } catch (e) { /* private mode */ }
+  }
+
   function pager(pages) {
     var html = '<div class="pager">';
     if (pages > 1) {
@@ -249,24 +261,30 @@
     var list = items();
     var lay = layout();
     var pages = Math.max(1, Math.ceil(Math.ceil(list.length / lay.rows) / lay.cols));
-    var html = '<header class="head"><div class="who"><div class="name">' + h(state.guest.name) + '</div><div class="sub">' +
-      h(state.service.name) + ' · ' + h(state.service.when || '') + '</div></div>' +
-      '<a class="back" href="' + h(root.dataset.back) + '">' + T('← My set') + '</a>' + badge() + '</header>';
-
-    if (control()) {
-      html += '<div class="banner ok">' + T('Your taps go to the projector. Only your own files; the production desk can take over at any time.') + '</div>';
-    } else {
-      html += '<div class="banner">' + T('Practice: taps don\'t reach the projector.') + ' ' +
-        (live && live.online && live.here ? T('Tap {ask} when it\'s your turn; the production desk turns it green.', { ask: '<strong>' + T('Ask for access') + '</strong>' }) : T('You can try everything here.')) + '</div>';
-    }
-
+    // One header holds everything (name, what is on screen, pages, back to the banner, access), so
+    // the tiles get the height. The tip floats in a corner and can be closed.
     var status = T('Screen shows the banner'), cls = '';
     if (cur && cur.pending_id) { status = T('Sending to the screen…'); cls = 'pend'; }
     else if (cur && cur.asset_id) {
       status = (cur.simulated ? T('Practice:') + ' ' : '') + (cur.audio ? T('Your audio is playing') : cur.kind === 'video' ? T('Your video is on screen') : T('Your picture is on screen'));
       cls = 'live';
     } else if (control() && live.other_on_screen) { status = T('Something else is on screen'); }
-    html += '<div class="status ' + cls + '"><span class="d"></span>' + status + '</div>';
+    var html = '<header class="head"><div class="who"><div class="name">' + h(state.guest.name) + '</div><div class="sub">' +
+      h(state.service.name) + ' · ' + h(state.service.when || '') + '</div></div>' +
+      '<div class="status ' + cls + '"><span class="d"></span>' + status + '</div>' +
+      '<div class="tools">' + pager(pages) +
+      '<button type="button" class="clear" data-act="clear"' + (cur && (cur.asset_id || cur.pending_id) ? '' : ' disabled') + '>' + T('Back to the banner') + '</button></div>' +
+      '<a class="back" href="' + h(root.dataset.back) + '">' + T('← My set') + '</a>' + badge() + '</header>';
+
+    var tipKind = control() ? 'control' : 'practice';
+    if (!tipClosed(tipKind)) {
+      var tip = control()
+        ? T('Your taps go to the projector. Only your own files; the production desk can take over at any time.')
+        : T('Practice: taps don\'t reach the projector.') + ' ' +
+          (live && live.online && live.here ? T('Tap {ask} when it\'s your turn; the production desk turns it green.', { ask: '<strong>' + T('Ask for access') + '</strong>' }) : T('You can try everything here.'));
+      html += '<aside class="tip' + (control() ? ' ok' : '') + '" role="note"><span>' + tip + '</span>' +
+        '<button type="button" class="tip-x" data-act="tip-close" data-kind="' + tipKind + '" aria-label="' + T('Close') + '">✕</button></aside>';
+    }
 
     html += '<main class="grid' + (list.length ? '' : ' empty-grid') + '" style="--cols:' + lay.cols + ';--rows:' + lay.rows + '">';
     var slice = list;
@@ -304,8 +322,6 @@
         '<span data-left></span></div></div>';
     }
 
-    html += '<footer class="foot">' + pager(pages) +
-      '<button type="button" class="clear" data-act="clear"' + (cur && (cur.asset_id || cur.pending_id) ? '' : ' disabled') + '>' + T('Back to the banner') + '</button></footer>';
     // Only redraw when something visible changed; the time and bars move in place. Redrawing
     // every second made the page jump, restarted images and could swallow a tap.
     if (html === lastHtml) { showProgress(cur); return; }
@@ -434,6 +450,7 @@
     switch (act) {
       case 'tap': tap(parseInt(el.dataset.id, 10)); break;
       case 'request': send('request_access'); break;
+      case 'tip-close': closeTip(el.dataset.kind); lastHtml = ''; render(); break;
       case 'cancel': send('cancel_request'); break;
       case 'page': goToPage(page + parseInt(el.dataset.d, 10)); break;
       case 'page-to': goToPage(parseInt(el.dataset.page, 10)); break;

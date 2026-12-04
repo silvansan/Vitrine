@@ -150,6 +150,7 @@ On their page, guests have **Open my tablet**: their set in the same layout as t
 
 - A big badge at the top shows where they stand: **Ask for access** (red) → **Waiting for the desk… (cancel)** (amber) → **You control the screen** (green). Grey means the vMix PC is offline or the tablets are on another event; nothing can be sent then.
 - Without access, taps only play a *practice* run on the page itself (nothing reaches the projector), so they can learn the buttons beforehand.
+- Everything sits in one header row (what's on screen, the pages, *Back to the banner*, *My set* and the access button), so the tiles get the rest of the screen. The tip about practice (or, with access, about their taps going to the projector) floats in the bottom corner; ✕ closes it for good on that device.
 - With access: tap a tile to put it on screen, **Back to the banner**, and for videos **From start**, ±10 s, pause/play and their markers. They only ever see details of their own files; when someone else's file is live they see "Something else is on screen".
 - If the desk takes control back, the badge turns red again and a note tells them.
 

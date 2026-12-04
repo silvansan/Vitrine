@@ -41,7 +41,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .transport .prog{flex:1;min-width:120px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .transport .track{flex:1;height:6px;border-radius:3px;background:var(--surface2);overflow:hidden}
 .transport .track i{display:block;height:100%;background:var(--live)}
-.foot{display:flex;align-items:center;gap:12px;padding:12px 20px 16px}
 .pager{display:flex;align-items:center;gap:10px;font-weight:700}
 .pager button,.clear{height:46px;min-width:46px;border-radius:12px;background:var(--surface2);border:1px solid var(--border);font-weight:700;padding:0 16px}
 .pager button:disabled,.clear:disabled{opacity:.4;cursor:default}
@@ -55,7 +54,6 @@ button{font:inherit;color:inherit;cursor:pointer}
   .access{order:3;width:100%;justify-content:center}
   .grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:150px;padding:12px 14px;gap:10px}
   .banner,.status,.transport{margin-left:14px;margin-right:14px}
-  .foot{padding:10px 14px 14px}
 }
 
 /* Pages: dots, slider, swipe, files per page */
@@ -75,4 +73,28 @@ button{font:inherit;color:inherit;cursor:pointer}
 .grid.empty-grid{display:flex}
 @media (max-width:700px){.grid{--gap:10px;grid-template-columns:none;grid-auto-rows:unset;scroll-padding-inline:14px}}
 .grid.empty-grid .empty{flex:1}
-@media (max-width:520px){.foot{flex-wrap:wrap;gap:8px}.foot .pager{flex:1;justify-content:space-between}.foot .clear{flex:1 0 100%}}
+
+/* One header row: who · what's on screen · pages and Back to the banner · My set · access */
+.head{gap:12px 16px;padding:10px 20px;flex-wrap:wrap}
+.head .who{flex:0 1 auto}
+.head .status{margin:0;flex:1 1 160px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head .tools{display:flex;align-items:center;gap:10px}
+.head .pager button,.head .clear{height:42px;min-width:42px}
+.head .clear{margin-left:0}
+.grid{padding-top:12px}
+.transport{margin-bottom:12px}
+/* The tip: a small pill in the corner that can be closed */
+.tip{position:fixed;right:16px;bottom:16px;z-index:5;max-width:min(440px,calc(100% - 32px));display:flex;align-items:flex-start;gap:10px;padding:10px 10px 10px 14px;border-radius:14px;
+  background:color-mix(in srgb,var(--surface) 92%,transparent);border:1px solid var(--border);box-shadow:0 10px 30px rgba(0,0,0,.45);font-size:13px;line-height:1.4;color:var(--muted);backdrop-filter:blur(6px)}
+.tip.ok{border-color:color-mix(in srgb,var(--ok) 55%,transparent);color:var(--text)}
+.tip strong{color:var(--text)}
+.tip-x{flex:none;width:28px;height:28px;border-radius:8px;border:0;background:var(--surface2);color:var(--muted);font-size:13px;padding:0}
+@media (max-width:760px){
+  .head{padding:10px 14px}
+  .head .who{order:1;flex:1 1 calc(100% - 90px)}
+  .head .back{order:2}
+  .head .access{order:3}
+  .head .status{order:4;flex:1 1 100%}
+  .head .tools{order:5;flex:1 1 100%;justify-content:space-between}
+  .tip{left:14px;right:14px;bottom:14px;max-width:none}
+}

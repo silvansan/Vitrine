@@ -79,8 +79,11 @@ with sync_playwright() as p:
             screen.set_viewport_size(size)
             screen.wait_for_timeout(300)
             fits = screen.evaluate("document.documentElement.scrollHeight <= innerHeight + 1 && "
-                                   "document.querySelector('.foot').getBoundingClientRect().bottom <= innerHeight + 1")
+                                   "document.querySelector('.grid').getBoundingClientRect().bottom <= innerHeight + 1")
             screen.screenshot(path=str(OUT / f"guest-screen-{size['width']}.png"))
+            if size["width"] == 1600:  # the tip closes and stays closed
+                screen.click(".tip-x")
+                screen.wait_for_selector(".tip", state="detached")
             assert fits, f"the guest tablet view scrolls at {size}"
         screen.set_viewport_size({"width": 390, "height": 844})
 
