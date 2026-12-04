@@ -66,6 +66,7 @@ How it works inside (data model, vMix control, pairing, offline behaviour, APIs)
 |---|---|
 | `server/` | Django project; the app `guestmedia` holds everything (models, guest page, backend, agent API, conversion) |
 | `deploy/` | Portainer stack, nginx image and config, environment template |
+| `e2e/` | End-to-end test: `run.sh` (starts everything), `flow.py` (the browsers), `seed.py` (test data) |
 | `agent/` | Go agent: `cmd/vitrine-agent` (service), `cmd/vitrine-tray` (tray icon), `cmd/vitrine-fakevmix` (vMix stand-in for testing) |
 | `agent/internal/web/static/` | Tablet app and companion page (plain HTML/JS, embedded in the agent) |
 | `docs/` | Setup and operating guides |
@@ -88,6 +89,11 @@ cd agent
 go test ./...
 go run ./cmd/vitrine-fakevmix &
 go run ./cmd/vitrine-agent run -config ./dev/config.json
+
+# End to end in real browsers (needs ffmpeg, Go, and pip install playwright && playwright install chromium)
+e2e/run.sh
 ```
 
-GitHub Actions runs both test suites, publishes `ghcr.io/silvansan/vitrine-server` and `ghcr.io/silvansan/vitrine-nginx` (the images the Portainer stack pulls), and builds the Windows executables (attached to releases for `v*` tags).
+`e2e/run.sh` starts the server on a fresh SQLite database, a fake vMix and the agent, then `e2e/flow.py` drives a guest phone, the back tablet and the guest's tablet view: PIN, upload of a photo and a video, conversion, download by the agent, both files on the mix, back to the banner, and the guest page in German. Logs and screenshots land in `e2e/out/`. It uses ports 8000, 8088 and 8090.
+
+GitHub Actions runs both test suites and the end-to-end test (its screenshots and logs are attached to each run as *e2e-screenshots-and-logs*), publishes `ghcr.io/silvansan/vitrine-server` and `ghcr.io/silvansan/vitrine-nginx` (the images the Portainer stack pulls), and builds the Windows executables (attached to releases for `v*` tags).

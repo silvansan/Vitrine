@@ -47,6 +47,34 @@ jobs:
           docker build -t $REGISTRY/vitrine-nginx:$TAG deploy/nginx
           docker push $REGISTRY/vitrine-nginx:$TAG
 
+  # The whole chain in real browsers: guest upload → conversion → agent download → back tablet
+  # → fake vMix, with the guest's tablet view following live. See e2e/run.sh.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache-dependency-path: agent/go.sum
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pip install -r server/requirements.txt playwright && python -m playwright install --with-deps chromium
+      - run: e2e/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots-and-logs
+          path: |
+            e2e/out/*.png
+            e2e/out/*.log
+          if-no-files-found: ignore
+
   agent:
     runs-on: ubuntu-latest
     defaults:
