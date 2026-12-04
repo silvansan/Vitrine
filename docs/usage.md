@@ -4,6 +4,8 @@
 
 The **full-screen button** (four corners, top right on the back tablet, next to the status on the pulpit) hides the browser's address bar and tabs; press it again or swipe from the edge to leave. It works on Android tablets and computers. Safari on iPhone, and on some iPads, can't put a page in full screen (it would show the small keep-awake video full screen instead): there the button opens the **Add to Home Screen** steps, and the tablet view opened from that icon has no browser bars. The button then stays hidden on that tablet.
 
+The tablet pages (back, pulpit and a guest's own tablet view) don't zoom: pinching and double-tapping do nothing, so a quick second tap on a tile never enlarges the page. Scrolling through the pages of files still works.
+
 The **Add to home screen** button (a tablet with an arrow, next to it) is the best option for a pulpit tablet: opened from the Vitrine icon, the tablet view starts without browser bars and stays that way. The button shows how to do it on that device (Chrome's own install prompt where the browser offers one).
 
 - **iPad / iPhone:** Safari → Share → *Add to Home Screen*. iOS keeps the home-screen app's sign-in apart from Safari's, so the sheet also shows a **6-digit code**: open Vitrine from the new icon and enter it (valid 10 minutes). The tablet then works from the icon, keeping its name, role and settings, and the Safari tab is signed out. Wrong codes are limited to 10 a minute.

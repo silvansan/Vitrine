@@ -8,6 +8,15 @@
 (function () {
   'use strict';
 
+  // A tablet page doesn't zoom: no pinch, no double-tap zoom (iPad Safari ignores user-scalable=no,
+  // so its gesture events are stopped here; CSS touch-action stops double-tap zoom everywhere).
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (type) {
+    document.addEventListener(type, function (ev) { ev.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener('touchmove', function (ev) {
+    if (ev.touches && ev.touches.length > 1) ev.preventDefault();
+  }, { passive: false });
+
   // The page's language: the dictionary comes with the page (see i18n.py). T('English {x}', {x: 1}).
   var I18N = {};
   try { I18N = JSON.parse(document.getElementById('i18n').textContent) || {}; } catch (e) { I18N = {}; }

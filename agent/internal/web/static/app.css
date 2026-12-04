@@ -21,6 +21,8 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+/* No pinch or double-tap zoom on the tablets (scrolling still works). */
+html, body { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
 button { font: inherit; color: inherit; }
 button:focus-visible { outline: 3px solid #6E8CFF; outline-offset: 2px; }
 .muted { color: var(--muted); }

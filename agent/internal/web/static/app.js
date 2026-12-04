@@ -8,6 +8,15 @@
 (function () {
   'use strict';
 
+  // A tablet page doesn't zoom: no pinch, no double-tap zoom (iPad Safari ignores user-scalable=no,
+  // so its gesture events are stopped here; CSS touch-action stops double-tap zoom everywhere).
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (type) {
+    document.addEventListener(type, function (ev) { ev.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener('touchmove', function (ev) {
+    if (ev.touches && ev.touches.length > 1) ev.preventDefault();
+  }, { passive: false });
+
   var app = document.getElementById('app');
   // Files per page: chosen per tablet (0 = automatic, 6). Layout: [landscape cols, rows], [portrait cols, rows].
   var PAGE_SIZES = [4, 6, 8, 9, 12, 16];
