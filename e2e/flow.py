@@ -75,6 +75,14 @@ with sync_playwright() as p:
         screen.on("pageerror", lambda e: errors.append(f"{screen.url}: {e}"))
         screen.goto(f"{SERVER}/g/{seed['token']}/screen/?e={seed['event']}")
         screen.wait_for_selector(".tile")
+        for size in ({"width": 390, "height": 844}, {"width": 1600, "height": 900}, {"width": 1024, "height": 700}):
+            screen.set_viewport_size(size)
+            screen.wait_for_timeout(300)
+            fits = screen.evaluate("document.documentElement.scrollHeight <= innerHeight + 1 && "
+                                   "document.querySelector('.foot').getBoundingClientRect().bottom <= innerHeight + 1")
+            screen.screenshot(path=str(OUT / f"guest-screen-{size['width']}.png"))
+            assert fits, f"the guest tablet view scrolls at {size}"
+        screen.set_viewport_size({"width": 390, "height": 844})
 
         step("back: photo on the mix")
         back.click(".tile:not(:has(.ov-dur)) .thumb")
