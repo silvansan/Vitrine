@@ -292,6 +292,46 @@ func TestAudioVolumeNotRememberedMidFade(t *testing.T) {
 	}
 }
 
+func TestAudioFaderComesBackAfterQuickStopAndPlay(t *testing.T) {
+	// Play, stop and play again within the fade: vMix kept running the fade-out and the
+	// audio played with its fader at 0. The agent checks after the fade and puts it back.
+	e, fake := setup(t)
+	fake.RealFades = true
+	fake.StickyFades = true
+	_ = e.Store.Update(func(s *store.State) { s.Settings.AudioFadeMs = 1500 }) // vMix's default-ish fade
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go e.Run(ctx)
+
+	song := &Media{ID: 2, Path: `C:\Vitrine\media\daniel\2-trip.mp4`, Kind: "audio", DurationMs: 20000}
+	if err := e.PlayAudio(song, 0); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1700 * time.Millisecond) // faded in
+	if err := e.StopAudio(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond) // the fade-out is running
+	if err := e.PlayAudio(song, 0); err != nil {
+		t.Fatal(err)
+	}
+	name := e.Store.Settings().InputAudio
+	deadline := time.Now().Add(6 * time.Second)
+	for {
+		vol, fades := fake.Volume(name)
+		if vol >= 99 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the audio plays with its fader at %v; fades %v", vol, fades)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if st := e.Status(); st.Audio.AssetID != 2 {
+		t.Fatalf("the song should still be playing, status %+v", st.Audio)
+	}
+}
+
 func TestClipToTheEndFades(t *testing.T) {
 	// A clip without a mark out (or one past the end) ends with the file: vMix pauses it on
 	// its last frame, and "fade" must still go back to the default input.

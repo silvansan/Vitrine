@@ -1117,7 +1117,33 @@ func (e *Engine) PlayAudioClip(media *Media, startMs int, clip Clip) error {
 		}
 	}
 	if fade > 0 {
-		e.fadeTo(ctx, in.Key, name, e.volumeOf(name), fade) // already playing: a refused fade must not stop it
+		e.mu.Lock()
+		gen := e.audioGen
+		busyFor := time.Duration(0) // an earlier fade (e.g. the fade-out of a quick stop) still running
+		if until, ok := e.fading[name]; ok {
+			busyFor = time.Until(until)
+		}
+		e.mu.Unlock()
+		target := e.volumeOf(name)
+		e.fadeTo(ctx, in.Key, name, target, fade) // already playing: a refused fade must not stop it
+		wait := time.Duration(fade)*time.Millisecond + 400*time.Millisecond
+		if busyFor > 0 {
+			// vMix may finish the old fade (down to 0) instead: fade up again once it is over.
+			wait += busyFor
+			go func() {
+				time.Sleep(busyFor + 100*time.Millisecond)
+				e.mu.Lock()
+				still := e.audioGen == gen && e.status.Audio.AssetID != 0
+				e.mu.Unlock()
+				if !still {
+					return
+				}
+				c, done := context.WithTimeout(context.Background(), 3*time.Second)
+				defer done()
+				e.fadeTo(c, in.Key, name, target, fade)
+			}()
+		}
+		go e.checkAudioVolume(gen, in.Key, name, target, wait)
 	}
 	e.mu.Lock()
 	e.status.Audio = AudioLive{AssetID: media.ID, PositionMs: startMs, DurationMs: media.DurationMs,
@@ -1126,6 +1152,36 @@ func (e *Engine) PlayAudioClip(media *Media, startMs int, clip Clip) error {
 	e.mu.Unlock()
 	e.changed()
 	return nil
+}
+
+// checkAudioVolume looks at the audio input once its fade-up should be over. vMix can leave the
+// fader at 0 while the file plays: a fade it was still running (the fade-out of a stop tapped a
+// moment before) wins over the new fade-up. If the audio still plays and the fader is low, it is
+// set straight to the volume (a few tries, while an old fade may still be ending).
+func (e *Engine) checkAudioVolume(gen int, key, name string, target float64, wait time.Duration) {
+	time.Sleep(wait)
+	for try := 0; try < 4; try++ {
+		e.mu.Lock()
+		still := e.audioGen == gen && e.status.Audio.AssetID != 0
+		e.mu.Unlock()
+		if !still {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		st, err := e.VMix.State(ctx)
+		if err == nil {
+			in := st.InputByName(name)
+			if in == nil || in.Volume >= target-1 {
+				cancel()
+				return
+			}
+			log.Printf("audio %s plays with its fader at %v; setting it to %v", name, in.Volume, target)
+			_ = e.VMix.Call(ctx, "SetVolume", map[string]string{"Input": key, "Value": volumeText(target)})
+			_ = e.VMix.Call(ctx, "AudioOn", map[string]string{"Input": key})
+		}
+		cancel()
+		time.Sleep(time.Second)
+	}
 }
 
 func (e *Engine) audioFailed(err error) {

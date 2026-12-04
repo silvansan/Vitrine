@@ -55,6 +55,14 @@ type Fake struct {
 	VideoDurationMs int
 	// RealFades: SetVolumeFade takes its time, like vMix (otherwise it jumps to the end value).
 	RealFades bool
+	// StickyFades: while a fade runs, SetVolume and another SetVolumeFade on that input are
+	// ignored and the running fade ends where it was going (seen in vMix: a double tap left an
+	// audio playing with its fader at 0).
+	StickyFades bool
+}
+
+func (in *input) fadeRunning() bool {
+	return in.fadeMs > 0 && time.Since(in.fadeStart) < time.Duration(in.fadeMs)*time.Millisecond
 }
 
 // New makes a fake with a banner (input 1) and a camera (input 2) on every mix.
@@ -173,6 +181,9 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	in := f.find(q.Get("Input"))
 	switch fn {
 	case "SetVolume":
+		if in != nil && f.StickyFades && in.fadeRunning() {
+			break
+		}
 		if in != nil {
 			v, _ := strconv.ParseFloat(q.Get("Value"), 64)
 			in.Volume = v
@@ -186,6 +197,10 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if err != nil || len(parts) != 2 {
 				http.Error(w, "Input string was not in a correct format.", http.StatusInternalServerError)
 				return
+			}
+			if f.StickyFades && in.fadeRunning() {
+				in.Fades = append(in.Fades, q.Get("Value")+" (ignored)")
+				break
 			}
 			if f.RealFades {
 				in.fadeFrom = in.volumeNow()

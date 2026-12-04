@@ -60,7 +60,7 @@ Two List inputs, A and B, take turns:
 4. **Pause / Play** on the live input.
 5. The poller reads `/api` every 300 ms while a video is live (1 s otherwise): position and duration for the progress bars, end of video (→ back to default if enabled), and changes made directly in vMix (→ tablets clear the live frame). Positions of videos taken off mid-way are remembered for **Resume**.
 
-6. **Audio with the default kept on screen**: the file is loaded into a third List input (`GM_AUDIO`), its automatic audio is turned off and audio on (so it is heard although it isn't on an output), and it plays; the projector mix isn't touched. Stop pauses it and turns its audio off. Pause, seek and markers apply to it when no video is live. With the option off, audio is taken like a video and its card shows on the projector.
+6. **Audio with the default kept on screen**: the file is loaded into a third List input (`GM_AUDIO`), its automatic audio is turned off and audio on (so it is heard although it isn't on an output), and it plays; the projector mix isn't touched. Stop pauses it and turns its audio off. When a play is tapped while the fade-out of a stop is still running, vMix can finish that fade-out instead of the new fade-up and leave the file playing with its fader at 0: the agent fades up again once the old fade is over, and after the fade-up it checks the fader and sets it to the input's volume if it is still low (logged as *plays with its fader at …*). Pause, seek and markers apply to it when no video is live. With the option off, audio is taken like a video and its card shows on the projector.
 
 The `Mix` parameter is `mix number + mix_param_offset` (default −1: Mix 2 → `Mix=1`); for the main output it is left out.
 
