@@ -115,6 +115,8 @@ button,input{font:inherit}
 .pin-card input::placeholder{letter-spacing:normal;font-size:16px}
 .guest-links{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;align-items:center}
 .guest-links a,.guest-links button{font-size:13px;color:var(--subtle)}
+.lang-switch{margin-top:10px}
+.lang-switch select{font:inherit;font-size:13px;padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--subtle)}
 
 /* "Open my tablet" */
 .guest-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:10px}

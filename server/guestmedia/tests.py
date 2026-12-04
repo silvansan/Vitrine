@@ -1848,3 +1848,55 @@ class CleanupTests(TestCase):
         for kept in (fav, reused, used, current, series):
             kept.refresh_from_db()
             self.assertIsNone(kept.deleted_at, kept.original_name)
+
+
+@override_settings(MEDIA_ROOT=TMP / "media", UPLOAD_TMP_ROOT=TMP / "media" / "incoming")
+class LanguageTests(TestCase):
+    """Guests' pages follow their browser's language, or the one they picked."""
+
+    def setUp(self):
+        org = Organization.objects.create(name="Main")
+        today = timezone.localdate()
+        event = Service.objects.create(name="Sunday", location=Location.objects.create(organization=org, name="Hall"),
+                                       starts_on=today, ends_on=today)
+        self.person = make_guest(event, "Maria").person
+        self.base = f"/g/{self.person.token}/"
+
+    def test_every_translation_has_the_same_placeholders(self):
+        import re
+
+        from . import i18n
+
+        for english, langs in i18n.T.items():
+            want = sorted(re.findall(r"{\w+}", english))
+            for code in ("de", "fr", "ro"):
+                self.assertIn(code, langs, english)
+                self.assertEqual(sorted(re.findall(r"{\w+}", langs[code])), want, f"{code}: {english}")
+
+    def test_browser_language_then_chosen_language(self):
+        page = self.client.get(self.base, HTTP_ACCEPT_LANGUAGE="de-CH,de;q=0.9,en;q=0.8")
+        self.assertContains(page, "Hallo Maria")
+        self.assertContains(page, 'lang="de"')
+        # Wrong PIN, in German too.
+        wrong = "000000" if self.person.pin != "000000" else "111111"
+        self.assertContains(self.client.post(self.base, {"pin": wrong}, HTTP_ACCEPT_LANGUAGE="de"),
+                            "Diese PIN stimmt nicht", status_code=401)
+        enter_pin(self.client, self.person)
+        page = self.client.get(self.base, HTTP_ACCEPT_LANGUAGE="de")
+        self.assertContains(page, "Meine Auswahl")
+        self.assertContains(page, '"Done": "Fertig"')  # the script's dictionary
+
+        # Picked on the page: wins over the browser, for the tablet view and messages too.
+        self.client.post(f"{self.base}language", {"language": "ro", "next": self.base})
+        self.person.refresh_from_db()
+        self.assertEqual(self.person.language, "ro")
+        self.assertContains(self.client.get(self.base, HTTP_ACCEPT_LANGUAGE="de"), "Bună, Maria")
+        self.assertContains(self.client.get(f"{self.base}screen/"), '"Play": "Redă"')
+        state = self.client.get(f"{self.base}api/state").json()
+        self.assertNotIn("Sun", state["service"]["when"])
+        error = self.client.post(f"{self.base}api/live/take", "{}", content_type="application/json").json()["error"]
+        self.assertEqual(error, "PC-ul vMix nu e conectat acum.")
+
+        # Back to English.
+        self.client.post(f"{self.base}language", {"language": "en"})
+        self.assertContains(self.client.get(self.base, HTTP_ACCEPT_LANGUAGE="de"), "Hi Maria")

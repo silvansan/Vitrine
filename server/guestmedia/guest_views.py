@@ -13,7 +13,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from . import config as vitrine_config
-from . import pins
+from . import i18n, pins
 from .files import serve_field
 from .models import Favorite, Guest, Marker, MediaAsset, MediaSet, Person, PersonAlias, SetItem
 
@@ -54,25 +54,31 @@ def read_json(request):
         return {}
 
 
-def event_label(event):
+def event_label(event, lang="en"):
     where = f" · {event.location.name}" if event.location_id else ""
-    return f"{event.name} · {event.short_when}{where}"
+    return f"{event.name} · {i18n.when(event, lang)}{where}"
+
+
+def lang_context(request, person):
+    """What every guest template needs for its language."""
+    lang = i18n.language_for(request, person)
+    return {"lang": lang, "languages": i18n.LANGUAGES, "chosen_language": getattr(person, "language", "")}
 
 
 def asset_for_guest(asset, guest):
     person = guest.person
+    lang = getattr(guest, "_lang", "en")
     if asset.uploaded_by_id == person.id:
-        when = "Your upload"
+        when = i18n.t(lang, "Your upload")
         group = "mine"
     elif asset.organization_id and asset.organization_id != person.organization_id:
-        when = f"Shared by {asset.organization.name}"
+        when = i18n.t(lang, "Shared by {name}", name=asset.organization.name)
         group = "shared"
     elif asset.service_id == guest.service_id:
-        when = "This event"
+        when = i18n.t(lang, "This event")
         group = "today"
     else:
-        service = asset.service.name if asset.service else "the library"
-        when = f"From {service}"
+        when = i18n.t(lang, "From {name}", name=asset.service.name) if asset.service else i18n.t(lang, "From the library")
         group = "earlier"
     q = f"?e={guest.service_id}"
     favs = getattr(guest, "_fav_ids", None)
@@ -106,8 +112,10 @@ def page(request, token):
     if not pins.is_authorized(request, person):
         return pin_page(request, person)
     person, guest = load_guest(request, token, required=False)
+    lc = lang_context(request, person)
+    lang = lc["lang"]
     if guest is None:
-        return render(request, "guestmedia/guest_waiting.html", {"person": person}, status=200)
+        return render(request, "guestmedia/guest_waiting.html", {"person": person, **lc}, status=200)
     return render(
         request,
         "guestmedia/guest.html",
@@ -115,14 +123,15 @@ def page(request, token):
             "guest": guest,
             "person": person,
             "service": guest.service,
-            "event_label": event_label(guest.service),
+            "event_label": event_label(guest.service, lang),
             "events": [
-                {"id": g.service_id, "label": event_label(g.service), "current": g.pk == guest.pk}
+                {"id": g.service_id, "label": event_label(g.service, lang), "current": g.pk == guest.pk}
                 for g in person.upcoming_participations()
             ] + ([] if any(g.pk == guest.pk for g in person.upcoming_participations())
-                 else [{"id": guest.service_id, "label": event_label(guest.service), "current": True}]),
+                 else [{"id": guest.service_id, "label": event_label(guest.service, lang), "current": True}]),
             "max_upload_mb": vitrine_config.max_upload_mb(),
             "on_device": pins.device_for(request, person) is not None,
+            **lc,
         },
     )
 
@@ -139,11 +148,12 @@ def pin_page(request, person):
         if ok:
             target = request.get_full_path()
             return pins.remember_device(request, HttpResponseRedirect(target), person)
+    lc = lang_context(request, person)
     return render(
         request,
         "guestmedia/guest_pin.html",
-        {"person": person, "error": error, "locked": person.is_locked, "choosing": choosing,
-         "min_len": pins.MIN_LEN, "max_len": pins.MAX_LEN},
+        {"person": person, "error": i18n.message(lc["lang"], error), "locked": person.is_locked, "choosing": choosing,
+         "min_len": pins.MIN_LEN, "max_len": pins.MAX_LEN, **lc},
         status=401 if error else 200,
     )
 
@@ -163,7 +173,8 @@ def change_pin(request, token):
     return render(
         request,
         "guestmedia/guest_pin_change.html",
-        {"person": person, "error": error, "done": done, "min_len": pins.MIN_LEN, "max_len": pins.MAX_LEN},
+        {"person": person, "error": i18n.message(i18n.language_for(request, person), error), "done": done,
+         "min_len": pins.MIN_LEN, "max_len": pins.MAX_LEN, **lang_context(request, person)},
     )
 
 
@@ -171,6 +182,18 @@ def change_pin(request, token):
 def sign_out_device(request, token):
     person = load_person(token)
     return pins.forget_device(request, HttpResponseRedirect(f"/g/{token}/"), person)
+
+
+@require_POST
+def set_language(request, token):
+    """The language picker on the guest page: remembered for the person (empty: the browser's)."""
+    person = load_person(token, request)
+    code = request.POST.get("language", "")
+    if code in i18n.CODES or code == "":
+        person.language = code
+        person.save(update_fields=["language"])
+    back = request.POST.get("next", "")
+    return HttpResponseRedirect(back if back.startswith(f"/g/{token}/") else f"/g/{token}/")
 
 
 @require_GET
@@ -196,6 +219,7 @@ def previous_set(guest):
 @require_GET
 def api_state(request, token):
     person, guest = load_guest(request, token)
+    guest._lang = i18n.language_for(request, person)
     media_set = guest.get_set()
     in_set = media_set.asset_ids()
     set_assets = {
@@ -249,13 +273,13 @@ def api_state(request, token):
                 "name": guest.service.name,
                 "starts_on": guest.service.starts_on.isoformat() if guest.service.starts_on else None,
                 "ends_on": guest.service.ends_on.isoformat() if guest.service.ends_on else None,
-                "when": guest.service.when,
+                "when": i18n.when(guest.service, guest._lang, short=False),
             },
             "set": my_set,
             "library": library,
             "favorites": favorites,
             "previous_set": (
-                {"id": previous.pk, "label": event_label(previous.service), "count": previous.items.count()}
+                {"id": previous.pk, "label": event_label(previous.service, guest._lang), "count": previous.items.count()}
                 if previous else None
             ),
         }
@@ -373,7 +397,7 @@ def api_set_clip(request, token):
     try:
         save_clip(media_set, body)
     except (ValueError, TypeError) as exc:
-        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+        return JsonResponse({"ok": False, "error": i18n.message(i18n.language_for(request, person), str(exc))}, status=400)
     return api_state(request_as_get(request), token)
 
 
@@ -493,7 +517,8 @@ def _live_for(guest):
 def screen(request, token):
     """The guest's tablet view: their set in the pulpit layout."""
     person, guest = load_guest(request, token)
-    return render(request, "guestmedia/guest_screen.html", {"person": person, "guest": guest, "service": guest.service})
+    return render(request, "guestmedia/guest_screen.html",
+                  {"person": person, "guest": guest, "service": guest.service, **lang_context(request, person)})
 
 
 @require_GET
@@ -513,15 +538,16 @@ def api_live_action(request, token, action):
     person, guest = load_guest(request, token)
     if action not in LIVE_ACTIONS:
         raise Http404()
+    lang = i18n.language_for(request, person)
     event = guest.service
     agent = event.location.agent if event.location_id else None
     if agent is None or relay.live_state(agent) is None:
-        return JsonResponse({"ok": False, "error": "The vMix PC isn't connected right now."}, status=409)
+        return JsonResponse({"ok": False, "error": i18n.t(lang, "The vMix PC isn't connected right now.")}, status=409)
     state = _live_for(guest)
     if not state["here"]:
-        return JsonResponse({"ok": False, "error": "The tablets are on another event right now."}, status=409)
+        return JsonResponse({"ok": False, "error": i18n.t(lang, "The tablets are on another event right now.")}, status=409)
     if action not in ("request_access", "cancel_request") and not state["control"]:
-        return JsonResponse({"ok": False, "error": "Ask for access first: the production desk hasn't given you control."}, status=403)
+        return JsonResponse({"ok": False, "error": i18n.t(lang, "Ask for access first: the production desk hasn't given you control.")}, status=403)
     body = read_json(request)
     payload = {
         "action": action,
@@ -538,17 +564,17 @@ def api_live_action(request, token, action):
         # One location at a time: the back tablet's pop-up says where they have control now.
         payload["elsewhere"] = control.elsewhere_text(person.pk, agent.pk)
     if action == "take" and payload["asset_id"] not in guest.get_set().asset_ids():
-        return JsonResponse({"ok": False, "error": "That file isn't in your set."}, status=403)
+        return JsonResponse({"ok": False, "error": i18n.t(lang, "That file isn't in your set.")}, status=403)
     if action == "take" and payload["entry_id"] and not guest.get_set().items.filter(
         pk=payload["entry_id"], asset_id=payload["asset_id"]
     ).exists():
-        return JsonResponse({"ok": False, "error": "That clip isn't in your set."}, status=403)
+        return JsonResponse({"ok": False, "error": i18n.t(lang, "That clip isn't in your set.")}, status=403)
     result = relay.send_command(agent, payload)
     if action == "request_access" and result.get("ok"):
         from . import alerts
 
         alerts.control_requested(person, event)
-    return JsonResponse({"ok": bool(result.get("ok")), "error": result.get("error", ""), "live": _live_for(guest)},
+    return JsonResponse({"ok": bool(result.get("ok")), "error": i18n.message(lang, result.get("error", "")), "live": _live_for(guest)},
                         status=200 if result.get("ok") else 409)
 
 

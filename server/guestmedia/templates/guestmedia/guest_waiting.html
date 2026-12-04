@@ -1,5 +1,5 @@
-{% load static %}<!doctype html>
-<html lang="en">
+{% load static guest_i18n %}<!doctype html>
+<html lang="{{ lang|default:'en' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,9 +10,9 @@
 <body>
 <div class="app">
   <header class="head">
-    <h1>Hi {{ person.name }}</h1>
-    <p>You aren't in an upcoming event yet. As soon as the production team adds you, this same link opens your set: keep it.</p>
-    <a class="help-link" href="{% url 'guest-tablet-help' person.token %}">Tips: learn how to use the tablet at the pulpit →</a>
+    <h1>{% t "Hi {name}" name=person.name %}</h1>
+    <p>{% t "You aren't in an upcoming event yet. As soon as the production team adds you, this same link opens your set: keep it." %}</p>
+    <a class="help-link" href="{% url 'guest-tablet-help' person.token %}">{% t "Tips: learn how to use the tablet at the pulpit →" %}</a>
   </header>
 </div>
 </body>

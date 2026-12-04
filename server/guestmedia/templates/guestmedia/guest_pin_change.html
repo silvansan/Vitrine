@@ -1,10 +1,10 @@
-{% load static %}<!doctype html>
-<html lang="en">
+{% load static guest_i18n %}<!doctype html>
+<html lang="{{ lang|default:'en' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Change my PIN · Vitrine</title>
+<title>{% t "Change my PIN" %} · Vitrine</title>
 <link rel="icon" href="{% static 'guestmedia/logo.svg' %}" type="image/svg+xml"><link rel="stylesheet" href="{% static 'guestmedia/guest.css' %}">
 </head>
 <body>
@@ -12,25 +12,25 @@
   {% if done %}
   <div class="pin-card">
     <div class="pin-mark"><img src="{% static 'guestmedia/logo.svg' %}" alt="" width="28" height="28">Vitrine</div>
-    <h1>PIN changed</h1>
-    <p>Use your new PIN on any other phone. This one stays signed in.</p>
-    <a class="primary pin-go pin-link" href="{% url 'guest-page' person.token %}">Back to my set</a>
+    <h1>{% t "PIN changed" %}</h1>
+    <p>{% t "Use your new PIN on any other phone. This one stays signed in." %}</p>
+    <a class="primary pin-go pin-link" href="{% url 'guest-page' person.token %}">{% t "Back to my set" %}</a>
   </div>
   {% else %}
   <form method="post" class="pin-card" autocomplete="off">
     {% csrf_token %}
     <div class="pin-mark"><img src="{% static 'guestmedia/logo.svg' %}" alt="" width="28" height="28">Vitrine</div>
-    <h1>Change my PIN</h1>
-    <p>Choose {{ min_len }} to {{ max_len }} digits. After this, only you know it; the production team can still reset it if you forget.</p>
+    <h1>{% t "Change my PIN" %}</h1>
+    <p>{% t "Choose {min} to {max} digits. After this, only you know it; the production team can still reset it if you forget." min=min_len max=max_len %}</p>
     {% if error %}<p class="pin-error" role="alert">{{ error }}</p>{% endif %}
     {% if person.has_pin %}
-    <label for="current" class="sr-only">Current PIN</label>
-    <input id="current" name="current" inputmode="numeric" maxlength="12" autocomplete="current-password" placeholder="Current PIN" required autofocus>
+    <label for="current" class="sr-only">{% t "Current PIN" %}</label>
+    <input id="current" name="current" inputmode="numeric" maxlength="12" autocomplete="current-password" placeholder="{% t "Current PIN" %}" required autofocus>
     {% endif %}
-    <input id="pin" name="pin" class="pin-again" inputmode="numeric" maxlength="12" autocomplete="new-password" placeholder="New PIN" aria-label="New PIN" required>
-    <input id="pin2" name="pin2" class="pin-again" inputmode="numeric" maxlength="12" autocomplete="new-password" placeholder="New PIN again" aria-label="New PIN again" required>
-    <button type="submit" class="primary pin-go">Save new PIN</button>
-    <p class="pin-help"><a href="{% url 'guest-page' person.token %}">Cancel</a></p>
+    <input id="pin" name="pin" class="pin-again" inputmode="numeric" maxlength="12" autocomplete="new-password" placeholder="{% t "New PIN" %}" aria-label="{% t "New PIN" %}" required>
+    <input id="pin2" name="pin2" class="pin-again" inputmode="numeric" maxlength="12" autocomplete="new-password" placeholder="{% t "New PIN again" %}" aria-label="{% t "New PIN again" %}" required>
+    <button type="submit" class="primary pin-go">{% t "Save new PIN" %}</button>
+    <p class="pin-help"><a href="{% url 'guest-page' person.token %}">{% t "Cancel" %}</a></p>
   </form>
   {% endif %}
 </div>

@@ -2,6 +2,15 @@
 (function () {
   'use strict';
 
+  // The page's language: the dictionary comes with the page (see i18n.py). T('English {x}', {x: 1}).
+  var I18N = {};
+  try { I18N = JSON.parse(document.getElementById('i18n').textContent) || {}; } catch (e) { I18N = {}; }
+  function T(text, vars) {
+    var out = I18N[text] || text;
+    Object.keys(vars || {}).forEach(function (k) { out = out.split('{' + k + '}').join(String(vars[k])); });
+    return out;
+  }
+
   var root = document.getElementById('app');
   var token = root.dataset.token;
   var tusEndpoint = root.dataset.tus;
@@ -74,9 +83,9 @@
     var last = document.activeElement;
     var stage = el('div', { class: 'viewer-stage' });
     var caption = el('div', { class: 'viewer-caption' });
-    var prevBtn = el('button', { type: 'button', class: 'viewer-nav prev', 'aria-label': 'Previous', html: ICON.prev });
-    var nextBtn = el('button', { type: 'button', class: 'viewer-nav next', 'aria-label': 'Next', html: ICON.next });
-    var closeBtn = el('button', { type: 'button', class: 'viewer-close', 'aria-label': 'Close', html: ICON.close });
+    var prevBtn = el('button', { type: 'button', class: 'viewer-nav prev', 'aria-label': T('Previous'), html: ICON.prev });
+    var nextBtn = el('button', { type: 'button', class: 'viewer-nav next', 'aria-label': T('Next'), html: ICON.next });
+    var closeBtn = el('button', { type: 'button', class: 'viewer-close', 'aria-label': T('Close'), html: ICON.close });
     var box = el('div', { class: 'viewer', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, [stage, prevBtn, nextBtn, closeBtn, caption]);
     function show(i) {
       index = (i + list.length) % list.length;
@@ -93,7 +102,7 @@
       } else if (a.kind === 'photo' && (a.file || a.thumb)) {
         media = el('img', { src: a.file || a.thumb, alt: a.name });
       } else {
-        media = el('div', { class: 'viewer-wait', text: a.status === 'failed' ? 'This file could not be processed.' : 'Still being prepared… try again in a moment.' });
+        media = el('div', { class: 'viewer-wait', text: a.status === 'failed' ? T('This file could not be processed.') : 'Still being prepared… try again in a moment.' });
       }
       stage.appendChild(media);
       caption.textContent = (list.length > 1 ? (index + 1) + ' / ' + list.length + ' · ' : '') + a.name + ' · ' + (a.mine ? 'your upload' : 'from ' + a.owner);
@@ -165,10 +174,10 @@
   }
 
   function statusBadge(asset) {
-    if (asset.status === 'processing') return el('span', { class: 'badge', text: 'Processing…' });
-    if (asset.status === 'failed') return el('span', { class: 'badge bad', text: 'Could not be processed' });
-    if (asset.approval === 'pending') return el('span', { class: 'badge', text: 'Waiting for approval' });
-    if (asset.approval === 'rejected') return el('span', { class: 'badge bad', text: 'Not approved' });
+    if (asset.status === 'processing') return el('span', { class: 'badge', text: T('Processing…') });
+    if (asset.status === 'failed') return el('span', { class: 'badge bad', text: T('Could not be processed') });
+    if (asset.approval === 'pending') return el('span', { class: 'badge', text: T('Waiting for approval') });
+    if (asset.approval === 'rejected') return el('span', { class: 'badge bad', text: T('Not approved') });
     return null;
   }
 
@@ -181,8 +190,8 @@
       var key = asset.item_id || asset.id;
       var clip = asset.clip;
       var thumbBox = el('button', {
-        type: 'button', class: 'thumb-box', 'aria-label': 'View ' + asset.name + ' full screen',
-        onclick: function () { openViewer(state.set, index, 'My set'); }
+        type: 'button', class: 'thumb-box', 'aria-label': T('View {name} full screen', { name: asset.name }),
+        onclick: function () { openViewer(state.set, index, T('My set')); }
       }, [
         asset.thumb ? el('img', { class: 'thumb', src: asset.thumb, alt: '' }) : el('div', { class: 'thumb' }),
         el('span', { class: 'num', text: String(index + 1) }),
@@ -195,13 +204,13 @@
       }, [
         el('span', { class: 'name', text: asset.name }),
         clip ? el('span', { class: 'clip-tag', text: clipText(clip, asset) }) : null,
-        el('span', { class: 'owner', text: (asset.mine ? 'Your upload' : 'From ' + asset.owner) + (timed(asset) && asset.duration_ms ? ' · ' + fmt(asset.duration_ms) : '') + (asset.markers.length ? ' · ' + asset.markers.length + ' marker' + (asset.markers.length > 1 ? 's' : '') : '') }),
+        el('span', { class: 'owner', text: (asset.mine ? T('Your upload') : T('From {name}', { name: asset.owner })) + (timed(asset) && asset.duration_ms ? ' · ' + fmt(asset.duration_ms) : '') + (asset.markers.length ? ' · ' + T(asset.markers.length > 1 ? '{n} markers' : '{n} marker', { n: asset.markers.length }) : '') }),
         statusBadge(asset),
-        el('span', { class: 'more', text: open ? 'Less' : 'Options' })
+        el('span', { class: 'more', text: open ? T('Less') : T('Options') })
       ]);
       var grip = el('button', {
-        type: 'button', class: 'grip', title: 'Drag to change the order',
-        'aria-label': 'Move ' + asset.name + ' (position ' + (index + 1) + ' of ' + state.set.length + '): drag, or use the arrow keys',
+        type: 'button', class: 'grip', title: T('Drag to change the order'),
+        'aria-label': T('Move {name} (position {pos} of {total}): drag, or use the arrow keys', { name: asset.name, pos: index + 1, total: state.set.length }),
         html: ICON.grip,
         onkeydown: function (e) {
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -213,8 +222,8 @@
         onpointerdown: function (e) { startDrag(e, item); }
       });
       var remove = el('button', {
-        type: 'button', class: 'icon-btn remove-btn', title: 'Remove from my set',
-        'aria-label': 'Remove ' + asset.name + ' from my set', html: ICON.trash,
+        type: 'button', class: 'icon-btn remove-btn', title: T('Remove from my set'),
+        'aria-label': T('Remove {name} from my set', { name: asset.name }), html: ICON.trash,
         onclick: function () { quickRemove(asset); }
       });
       var row = el('div', { class: 'set-row' }, [grip, thumbBox, meta, heartButton(asset, 'icon-btn row-heart'), remove]);
@@ -242,29 +251,29 @@
         }
       }
       box.appendChild(renderClipEditor(asset, player));
-      box.appendChild(el('div', { text: 'Start points the operator can jump to:' }));
+      box.appendChild(el('div', { text: T('Start points the operator can jump to:') }));
       var markers = el('div', { class: 'markers' });
       asset.markers.forEach(function (m) {
         var chip = el('span', { class: 'marker' }, [el('span', { text: m.label + ' · ' + fmt(m.t_ms) })]);
         if (m.mine || asset.mine) {
-          chip.appendChild(el('button', { type: 'button', 'aria-label': 'Remove marker ' + m.label, html: ICON.remove, onclick: function () { post('markers/delete', { marker_id: m.id }); } }));
+          chip.appendChild(el('button', { type: 'button', 'aria-label': T('Remove marker {name}', { name: m.label }), html: ICON.remove, onclick: function () { post('markers/delete', { marker_id: m.id }); } }));
         }
         markers.appendChild(chip);
       });
-      if (!asset.markers.length) markers.appendChild(el('span', { class: 'owner', text: 'None yet.' }));
+      if (!asset.markers.length) markers.appendChild(el('span', { class: 'owner', text: T('None yet.') }));
       box.appendChild(markers);
       var form = document.getElementById('tpl-marker-form').content.firstElementChild.cloneNode(true);
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         var t = parseTime(form.elements.time.value);
         if (t === null) { form.elements.time.focus(); return; }
-        var label = form.elements.label.value.trim() || 'Marker ' + fmt(t);
+        var label = form.elements.label.value.trim() || T('Marker {time}', { time: fmt(t) });
         post('markers/add', { asset_id: asset.id, label: label, t_ms: t });
       });
       box.appendChild(form);
       if (player) {
         box.appendChild(el('button', {
-          type: 'button', class: 'link-btn', text: 'Add marker here (at the player\u2019s current time)',
+          type: 'button', class: 'link-btn', text: T('Add marker here (at the player\u2019s current time)'),
           onclick: function () {
             player.pause();
             var t = Math.round(player.currentTime * 1000);
@@ -272,7 +281,7 @@
             if (form.elements.label.value.trim()) {
               form.requestSubmit();
             } else {
-              form.elements.label.placeholder = 'Name for ' + fmt(t) + ', then Add';
+              form.elements.label.placeholder = T('Name for {time}, then Add', { time: fmt(t) });
               form.elements.label.focus();
             }
           }
@@ -283,15 +292,15 @@
       var cb = el('input', { type: 'checkbox' });
       cb.checked = asset.private;
       cb.addEventListener('change', function () { post('private', { asset_id: asset.id, private: cb.checked }); });
-      box.appendChild(el('label', { class: 'private-toggle' }, [cb, el('span', { text: 'Keep private (other guests can’t pick it)' })]));
+      box.appendChild(el('label', { class: 'private-toggle' }, [cb, el('span', { text: T('Keep private (other guests can’t pick it)') })]));
     }
     var at = state.set.indexOf(asset);
-    var moveUp = el('button', { type: 'button', class: 'link-btn', text: 'Move up', onclick: function () { move(at, -1); } });
-    var moveDown = el('button', { type: 'button', class: 'link-btn', text: 'Move down', onclick: function () { move(at, 1); } });
+    var moveUp = el('button', { type: 'button', class: 'link-btn', text: T('Move up'), onclick: function () { move(at, -1); } });
+    var moveDown = el('button', { type: 'button', class: 'link-btn', text: T('Move down'), onclick: function () { move(at, 1); } });
     if (at <= 0) moveUp.disabled = true;
     if (at === state.set.length - 1) moveDown.disabled = true;
     box.appendChild(el('div', { class: 'extra-actions' }, [moveUp, moveDown,
-      el('button', { type: 'button', class: 'link-btn', text: 'Remove from my set', onclick: function () { quickRemove(asset); } })]));
+      el('button', { type: 'button', class: 'link-btn', text: T('Remove from my set'), onclick: function () { quickRemove(asset); } })]));
     return box;
   }
 
@@ -389,8 +398,8 @@
     return el('button', {
       type: 'button', class: (cls || 'icon-btn') + ' heart-btn' + (asset.fav ? ' on' : ''),
       'aria-pressed': asset.fav ? 'true' : 'false',
-      title: asset.fav ? 'Remove from favorites' : 'Add to favorites',
-      'aria-label': (asset.fav ? 'Remove ' : 'Add ') + asset.name + (asset.fav ? ' from' : ' to') + ' favorites',
+      title: asset.fav ? T('Remove from favorites') : T('Add to favorites'),
+      'aria-label': T(asset.fav ? 'Remove {name} from favorites' : 'Add {name} to favorites', { name: asset.name }),
       html: asset.fav ? ICON.heartOn : ICON.heart,
       onclick: function (e) { e.stopPropagation(); toggleFavorite(asset); }
     });
@@ -412,7 +421,7 @@
     render();
     post('set/remove', { item_id: asset.item_id });
     var clip = asset.clip || {};
-    showUndo('Removed “' + (clip.label || asset.name) + '”', function () {
+    showUndo(T('Removed “{name}”', { name: clip.label || asset.name }), function () {
       // Put the same entry (with its clip marks) back where it was.
       post('set/clip', {
         mode: 'restore', asset_id: asset.id, position: at,
@@ -434,7 +443,7 @@
     clearTimeout(undoTimer);
     var bar = el('div', { id: 'undo-bar', class: 'undo-bar', role: 'status' }, [
       el('span', { text: text }),
-      el('button', { type: 'button', text: 'Undo', onclick: function () { bar.remove(); clearTimeout(undoTimer); undo(); } })
+      el('button', { type: 'button', text: T('Undo'), onclick: function () { bar.remove(); clearTimeout(undoTimer); undo(); } })
     ]);
     document.body.appendChild(bar);
     undoTimer = setTimeout(function () { bar.remove(); }, 6000);
@@ -450,22 +459,22 @@
 
   /* Clips: a part of a video (mark in → mark out). The same video can be in the set several times. */
   function clipText(clip, asset) {
-    var end = clip.out_ms ? fmt(clip.out_ms) : 'end';
+    var end = clip.out_ms ? fmt(clip.out_ms) : T('end');
     var range = fmt(clip.in_ms || 0) + '–' + end;
-    var after = clip.at_end === 'fade' ? 'then fades out' : 'then holds';
-    return (clip.label ? clip.label + ' · ' : 'Clip · ') + range + (clip.out_ms ? ' · ' + after : '');
+    var after = clip.at_end === 'fade' ? T('then fades out') : T('then holds');
+    return (clip.label ? clip.label + ' · ' : T('Clip') + ' · ') + range + (clip.out_ms ? ' · ' + after : '');
   }
 
   function renderClipEditor(asset, player) {
     var clip = asset.clip || {};
     var box = el('div', { class: 'clip-editor' });
-    box.appendChild(el('div', { class: 'clip-title', text: asset.clip ? 'This clip' : 'Play only a part (mark in / mark out)' }));
-    var inField = el('input', { name: 'in', inputmode: 'numeric', size: '6', placeholder: '0:00', 'aria-label': 'Mark in (minutes:seconds)', value: asset.clip ? fmt(clip.in_ms || 0) : '' });
-    var outField = el('input', { name: 'out', inputmode: 'numeric', size: '6', placeholder: 'end', 'aria-label': 'Mark out (minutes:seconds)', value: clip.out_ms ? fmt(clip.out_ms) : '' });
-    var name = el('input', { name: 'label', maxlength: '60', placeholder: 'Name, e.g. Baptism', 'aria-label': 'Clip name', value: clip.label || '' });
-    var atEnd = el('select', { 'aria-label': 'At the mark out' }, [
-      el('option', { value: 'hold', text: 'At the mark out: hold the last frame' }),
-      el('option', { value: 'fade', text: 'At the mark out: fade to the background' })
+    box.appendChild(el('div', { class: 'clip-title', text: asset.clip ? T('This clip') : T('Play only a part (mark in / mark out)') }));
+    var inField = el('input', { name: 'in', inputmode: 'numeric', size: '6', placeholder: '0:00', 'aria-label': T('Mark in (minutes:seconds)'), value: asset.clip ? fmt(clip.in_ms || 0) : '' });
+    var outField = el('input', { name: 'out', inputmode: 'numeric', size: '6', placeholder: T('end'), 'aria-label': T('Mark out (minutes:seconds)'), value: clip.out_ms ? fmt(clip.out_ms) : '' });
+    var name = el('input', { name: 'label', maxlength: '60', placeholder: T('Name, e.g. Baptism'), 'aria-label': T('Clip name'), value: clip.label || '' });
+    var atEnd = el('select', { 'aria-label': T('At the mark out') }, [
+      el('option', { value: 'hold', text: T('At the mark out: hold the last frame') }),
+      el('option', { value: 'fade', text: T('At the mark out: fade to the background') })
     ]);
     atEnd.value = clip.at_end || 'hold';
     function hereButton(text, field) {
@@ -475,13 +484,13 @@
       });
     }
     box.appendChild(el('div', { class: 'clip-row' }, [
-      el('label', {}, [el('span', { text: 'Mark in' }), inField]), player ? hereButton('Mark in here', inField) : null
+      el('label', {}, [el('span', { text: T('Mark in') }), inField]), player ? hereButton(T('Mark in here'), inField) : null
     ]));
     box.appendChild(el('div', { class: 'clip-row' }, [
-      el('label', {}, [el('span', { text: 'Mark out' }), outField]), player ? hereButton('Mark out here', outField) : null
+      el('label', {}, [el('span', { text: T('Mark out') }), outField]), player ? hereButton(T('Mark out here'), outField) : null
     ]));
     if (asset.markers.length && player) {
-      var jumps = el('div', { class: 'clip-row markers' }, [el('span', { class: 'owner', text: 'Jump the player to:' })]);
+      var jumps = el('div', { class: 'clip-row markers' }, [el('span', { class: 'owner', text: T('Jump the player to:') })]);
       asset.markers.forEach(function (m) {
         jumps.appendChild(el('button', { type: 'button', class: 'marker', text: m.label + ' · ' + fmt(m.t_ms),
           onclick: function () { player.currentTime = m.t_ms / 1000; } }));
@@ -500,10 +509,10 @@
       post('set/clip', { mode: mode, item_id: asset.item_id, in_ms: t1, out_ms: t2, label: name.value.trim(), at_end: atEnd.value })
         .then(function (res) { if (res && res.error) error.textContent = res.error; });
     }
-    var actions = [el('button', { type: 'button', class: 'small-btn clip-save', text: asset.clip ? 'Save clip' : 'Make this a clip', onclick: function () { save('update'); } }),
-      el('button', { type: 'button', class: 'small-btn', text: 'Add as another clip', title: 'Keeps this entry and adds the video once more with these marks, right after it', onclick: function () { save('new'); } })];
+    var actions = [el('button', { type: 'button', class: 'small-btn clip-save', text: asset.clip ? T('Save clip') : T('Make this a clip'), onclick: function () { save('update'); } }),
+      el('button', { type: 'button', class: 'small-btn', text: T('Add as another clip'), title: T('Keeps this entry and adds the video once more with these marks, right after it'), onclick: function () { save('new'); } })];
     if (asset.clip) {
-      actions.push(el('button', { type: 'button', class: 'link-btn', text: 'Whole video again', onclick: function () { post('set/clip', { mode: 'clear', item_id: asset.item_id }); } }));
+      actions.push(el('button', { type: 'button', class: 'link-btn', text: T('Whole video again'), onclick: function () { post('set/clip', { mode: 'clear', item_id: asset.item_id }); } }));
     }
     box.appendChild(el('div', { class: 'clip-row' }, actions));
     box.appendChild(error);
@@ -514,8 +523,8 @@
     renderPicker($('#library'), $('#library-empty'), state.library.filter(function (a) {
       if (ui.filter === 'all') return true;
       return a.group === ui.filter;
-    }), 'Library');
-    renderPicker($('#favorites'), $('#favorites-empty'), state.favorites || [], 'Favorites');
+    }), T('Library'));
+    renderPicker($('#favorites'), $('#favorites-empty'), state.favorites || [], T('Favorites'));
     var fc = document.getElementById('fav-count');
     if (fc) fc.textContent = (state.favorites || []).length;
   }
@@ -529,14 +538,14 @@
         // Already in the set (favorites tab): show it, but it can't be added twice.
         var inImg = el('div', { class: 'img' }, [
           asset.thumb ? el('img', { src: asset.thumb, alt: '', loading: 'lazy' }) : null,
-          el('span', { class: 'in-set', text: 'In my set' })
+          el('span', { class: 'in-set', text: T('In my set') })
         ]);
         var inCard = el('div', { class: 'pick in' }, [inImg, el('div', { class: 'txt' }, [
-          el('div', { class: 'who', text: asset.mine ? 'Your upload' : asset.owner }),
+          el('div', { class: 'who', text: asset.mine ? T('Your upload') : asset.owner }),
           el('div', { class: 'when', text: asset.when })
         ])]);
         grid.appendChild(el('div', { class: 'pick-wrap' }, [inCard,
-          el('button', { type: 'button', class: 'pick-zoom', 'aria-label': 'View ' + asset.name + ' full screen', html: ICON.expand,
+          el('button', { type: 'button', class: 'pick-zoom', 'aria-label': T('View {name} full screen', { name: asset.name }), html: ICON.expand,
             onclick: function () { openViewer(items, items.indexOf(asset), title); } }),
           heartButton(asset, 'pick-heart')]));
         return;
@@ -549,18 +558,18 @@
       ]);
       var card = el('button', {
         type: 'button', class: 'pick', 'aria-pressed': selected ? 'true' : 'false',
-        'aria-label': (selected ? 'Deselect ' : 'Select ') + asset.name + ' from ' + asset.owner,
+        'aria-label': T(selected ? 'Deselect {name} from {owner}' : 'Select {name} from {owner}', { name: asset.name, owner: asset.owner }),
         onclick: function () {
           var at = ui.selected.indexOf(asset.id);
           if (at === -1) ui.selected.push(asset.id); else ui.selected.splice(at, 1);
           render();
         }
       }, [img, el('div', { class: 'txt' }, [
-        el('div', { class: 'who', text: asset.mine ? 'Your upload' : asset.owner }),
+        el('div', { class: 'who', text: asset.mine ? T('Your upload') : asset.owner }),
         el('div', { class: 'when', text: asset.when })
       ])]);
       var zoom = el('button', {
-        type: 'button', class: 'pick-zoom', 'aria-label': 'View ' + asset.name + ' full screen', html: ICON.expand,
+        type: 'button', class: 'pick-zoom', 'aria-label': T('View {name} full screen', { name: asset.name }), html: ICON.expand,
         onclick: function () { openViewer(items, items.indexOf(asset), title); }
       });
       grid.appendChild(el('div', { class: 'pick-wrap' }, [card, zoom, heartButton(asset, 'pick-heart')]));
@@ -580,10 +589,10 @@
     var action = $('#main-action');
     if (ui.tab === 'library' || ui.tab === 'favorites') {
       var n = ui.selected.length;
-      action.textContent = n ? 'Add ' + n + ' to my set' : 'Select files to add';
+      action.textContent = n ? T('Add {n} to my set', { n: n }) : T('Select files to add');
       action.disabled = n === 0;
     } else {
-      action.textContent = 'Done';
+      action.textContent = T('Done');
       action.disabled = false;
     }
   }
@@ -594,7 +603,7 @@
     box.hidden = !prev || state.set.length > 0;
     if (prev) {
       document.getElementById('copy-prev-text').textContent =
-        'Start from your set of ' + prev.label + ' (' + prev.count + ' file' + (prev.count === 1 ? '' : 's') + ')?';
+        T(prev.count === 1 ? 'Start from your set of {label} ({count} file)?' : 'Start from your set of {label} ({count} files)?', { label: prev.label, count: prev.count });
     }
     var shared = document.getElementById('filter-shared');
     if (shared) shared.hidden = !state.library.some(function (a) { return a.group === 'shared'; });
@@ -641,18 +650,18 @@
 
   function startUpload(file) {
     var label = el('div', { text: file.name });
-    var status = el('div', { class: 'owner', text: 'Starting…' });
+    var status = el('div', { class: 'owner', text: T('Starting…') });
     var bar = el('span');
     var row = el('li', { class: 'upload' }, [label, status, el('div', { class: 'bar' }, [bar])]);
     document.getElementById('uploads').prepend(row);
     if (file.size > maxBytes) {
       row.classList.add('error');
-      status.textContent = 'Too large (limit ' + Math.round(maxBytes / 1048576) + ' MB).';
+      status.textContent = T('Too large (limit {mb} MB).', { mb: Math.round(maxBytes / 1048576) });
       return;
     }
     if (!file.size) {
       row.classList.add('error');
-      status.textContent = 'This file is empty. If it is in iCloud or another cloud, download it to your phone first.';
+      status.textContent = T('This file is empty. If it is in iCloud or another cloud, download it to your phone first.');
       return;
     }
     var upload = new tus.Upload(file, {
@@ -665,7 +674,7 @@
         row.classList.add('error');
         var res = err && err.originalResponse;
         if (res && res.getStatus && res.getStatus() === 413 && res.getBody()) { status.textContent = res.getBody(); return; }
-        status.textContent = 'Upload stopped. Pick the file again to continue where it stopped. (' + (err && err.message ? err.message.split('\n')[0] : 'error') + ')';
+        status.textContent = T('Upload stopped. Pick the file again to continue where it stopped. ({why})', { why: err && err.message ? err.message.split('\n')[0] : 'error' });
       },
       onProgress: function (sent, total) {
         var pct = total ? Math.floor((sent / total) * 100) : 0;
@@ -675,14 +684,14 @@
       onSuccess: function () {
         row.classList.add('done');
         bar.style.width = '100%';
-        status.textContent = 'Uploaded. It is in your set and will be checked by the team.';
+        status.textContent = T('Uploaded. It is in your set and will be checked by the team.');
         load();
       }
     });
     upload.findPreviousUploads().then(function (previous) {
       if (previous.length) {
         upload.resumeFromPreviousUpload(previous[0]);
-        status.textContent = 'Resuming…';
+        status.textContent = T('Resuming…');
       }
       upload.start();
     });

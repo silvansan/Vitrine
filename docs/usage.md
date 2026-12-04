@@ -122,6 +122,12 @@ Unpair from the companion, or **Unpair** next to the code in the backend (takes 
 
 The tablet pages also work on a phone (upright or sideways): the bars get smaller and the tiles scroll instead of shrinking. Use Chrome, Samsung Internet or Safari; Brave's HTTPS upgrade blocks the local address unless you turn its Shields down for it.
 
+## Languages of the guest page
+
+People's pages, their PIN screens and their own tablet view come in **English, German (Deutsch), French (Français) and Romanian (Română)**. The page opens in the phone's language when it is one of these, otherwise in English. The picker under their name changes it; that choice is remembered for the person on every phone (and used for their tablet view). The pulpit-tablet tips page, the back and pulpit tablets and `/manage/` stay in English.
+
+To add or correct a translation, edit `server/guestmedia/i18n.py`: each English text has its German, French and Romanian version, with the same `{placeholders}`. A test checks that every text has all three and that the placeholders match.
+
 ## Favorites on the guest page
 
 Guests tap the ♡ on a picture (in the library, in their set, or in the **Favorites** tab) to keep it in **Favorites**. Favorites belong to the person, not to one event, so banners and pictures they use often are there at every event. In Favorites they select pictures and press **Add to my set**; pictures already in the set are marked *In my set*. Tapping ♥ again removes it from Favorites (never from the set or the library).

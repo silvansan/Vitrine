@@ -121,6 +121,11 @@ class Person(models.Model):
     pin_set_from = models.CharField(max_length=160, blank=True, default="", help_text="Device that chose the PIN.")
     failed_pins = models.PositiveIntegerField(default=0)
     locked_until = models.DateTimeField(null=True, blank=True)
+    # The language of their page and tablet view. Empty: their browser's language (see i18n.py).
+    language = models.CharField(
+        max_length=5, blank=True, default="",
+        choices=[("", "Their browser's language"), ("en", "English"), ("de", "Deutsch"), ("fr", "Français"), ("ro", "Română")],
+    )
     created = models.DateTimeField(auto_now_add=True)
 
     MAX_PIN_TRIES = 5

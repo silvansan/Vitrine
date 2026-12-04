@@ -1,10 +1,10 @@
-{% load static %}<!doctype html>
-<html lang="en">
+{% load static guest_i18n %}<!doctype html>
+<html lang="{{ lang|default:'en' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>{% if choosing %}Choose a PIN{% else %}Enter your PIN{% endif %} · Vitrine</title>
+<title>{% if choosing %}{% t "Choose a PIN" %}{% else %}{% t "Enter your PIN" %}{% endif %} · Vitrine</title>
 <link rel="icon" href="{% static 'guestmedia/logo.svg' %}" type="image/svg+xml"><link rel="stylesheet" href="{% static 'guestmedia/guest.css' %}">
 </head>
 <body>
@@ -12,22 +12,22 @@
   <form method="post" class="pin-card" autocomplete="off">
     {% csrf_token %}
     <div class="pin-mark"><img src="{% static 'guestmedia/logo.svg' %}" alt="" width="28" height="28">Vitrine</div>
-    <h1>Hi {{ person.name }}</h1>
+    <h1>{% t "Hi {name}" name=person.name %}</h1>
     {% if choosing %}
-      <p>Choose a PIN of {{ min_len }} to {{ max_len }} digits to protect your link. This phone will remember it; on another phone you'll type it once.</p>
+      <p>{% t "Choose a PIN of {min} to {max} digits to protect your link. This phone will remember it; on another phone you'll type it once." min=min_len max=max_len %}</p>
     {% else %}
-      <p>Enter the PIN you received from the production team (or the one you chose). This phone will remember it, so you only do this once.</p>
+      <p>{% t "Enter the PIN you received from the production team (or the one you chose). This phone will remember it, so you only do this once." %}</p>
     {% endif %}
     {% if error %}<p class="pin-error" role="alert">{{ error }}</p>{% endif %}
-    <label for="pin" class="sr-only">{% if choosing %}New PIN{% else %}PIN{% endif %}</label>
+    <label for="pin" class="sr-only">{% if choosing %}{% t "New PIN" %}{% else %}{% t "PIN" %}{% endif %}</label>
     <input id="pin" name="pin" inputmode="numeric" pattern="[0-9 ]*" maxlength="12" autocomplete="{% if choosing %}new-password{% else %}one-time-code{% endif %}"
-           placeholder="{% if choosing %}New PIN{% else %}PIN{% endif %}" {% if locked %}disabled{% else %}autofocus{% endif %} required>
+           placeholder="{% if choosing %}{% t "New PIN" %}{% else %}{% t "PIN" %}{% endif %}" {% if locked %}disabled{% else %}autofocus{% endif %} required>
     {% if choosing %}
-      <label for="pin2" class="sr-only">Same PIN again</label>
-      <input id="pin2" name="pin2" class="pin-again" inputmode="numeric" pattern="[0-9 ]*" maxlength="12" autocomplete="new-password" placeholder="Same PIN again" required>
+      <label for="pin2" class="sr-only">{% t "Same PIN again" %}</label>
+      <input id="pin2" name="pin2" class="pin-again" inputmode="numeric" pattern="[0-9 ]*" maxlength="12" autocomplete="new-password" placeholder="{% t "Same PIN again" %}" required>
     {% endif %}
-    <button type="submit" class="primary pin-go" {% if locked %}disabled{% endif %}>{% if choosing %}Save PIN and open my set{% else %}Open my set{% endif %}</button>
-    <p class="pin-help">{% if choosing %}Keep it to yourself. If you forget it, the production team can reset it.{% else %}No PIN, or it doesn't work? Ask the person who sent you this link.{% endif %}</p>
+    <button type="submit" class="primary pin-go" {% if locked %}disabled{% endif %}>{% if choosing %}{% t "Save PIN and open my set" %}{% else %}{% t "Open my set" %}{% endif %}</button>
+    <p class="pin-help">{% if choosing %}{% t "Keep it to yourself. If you forget it, the production team can reset it." %}{% else %}{% t "No PIN, or it doesn't work? Ask the person who sent you this link." %}{% endif %}</p>
   </form>
 </div>
 </body>

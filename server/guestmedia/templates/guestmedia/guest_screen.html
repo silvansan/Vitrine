@@ -1,5 +1,5 @@
-{% load static %}<!doctype html>
-<html lang="en">
+{% load static guest_i18n %}<!doctype html>
+<html lang="{{ lang|default:'en' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,7 +11,8 @@
 <body>
 <div id="app" data-token="{{ person.token }}" data-event="{{ service.pk }}" data-name="{{ person.name }}"
      data-back="{% url 'guest-page' person.token %}?e={{ service.pk }}"></div>
-<noscript>This page needs JavaScript.</noscript>
+<noscript>{% t "This page needs JavaScript." %}</noscript>
+<script type="application/json" id="i18n">{% t_catalog %}</script>
 <script src="{% static 'guestmedia/guest_screen.js' %}"></script>
 </body>
 </html>

@@ -12,6 +12,7 @@ urlpatterns = [
     path("g/<str:token>/api/live/<str:action>", guest_views.api_live_action, name="guest-live-action"),
     path("t/<str:slug>/", guest_views.location_tablet, name="location-tablet"),
     path("g/<str:token>/pin", guest_views.change_pin, name="guest-change-pin"),
+    path("g/<str:token>/language", guest_views.set_language, name="guest-language"),
     path("g/<str:token>/api/state", guest_views.api_state, name="guest-state"),
     path("g/<str:token>/api/set/add", guest_views.api_set_add, name="guest-set-add"),
     path("g/<str:token>/api/favorite", guest_views.api_favorite, name="guest-favorite"),

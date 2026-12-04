@@ -7,6 +7,15 @@
  */
 (function () {
   'use strict';
+
+  // The page's language: the dictionary comes with the page (see i18n.py). T('English {x}', {x: 1}).
+  var I18N = {};
+  try { I18N = JSON.parse(document.getElementById('i18n').textContent) || {}; } catch (e) { I18N = {}; }
+  function T(text, vars) {
+    var out = I18N[text] || text;
+    Object.keys(vars || {}).forEach(function (k) { out = out.split('{' + k + '}').join(String(vars[k])); });
+    return out;
+  }
   var root = document.getElementById('app');
   var token = root.dataset.token;
   var q = '?e=' + encodeURIComponent(root.dataset.event);
@@ -93,11 +102,11 @@
   }
 
   function badge() {
-    if (!live || !live.online) return '<span class="access grey"><span class="d"></span>vMix PC offline · practice</span>';
-    if (!live.here) return '<span class="access grey"><span class="d"></span>Not your event right now · practice</span>';
-    if (live.control) return '<span class="access green"><span class="d"></span>You control the screen</span>';
-    if (live.requested) return '<button type="button" class="access amber" data-act="cancel"><span class="d"></span>Waiting for the desk… (cancel)</button>';
-    return '<button type="button" class="access red" data-act="request"><span class="d"></span>Ask for access</button>';
+    if (!live || !live.online) return '<span class="access grey"><span class="d"></span>' + T('vMix PC offline · practice') + '</span>';
+    if (!live.here) return '<span class="access grey"><span class="d"></span>' + T('Not your event right now · practice') + '</span>';
+    if (live.control) return '<span class="access green"><span class="d"></span>' + T('You control the screen') + '</span>';
+    if (live.requested) return '<button type="button" class="access amber" data-act="cancel"><span class="d"></span>' + T('Waiting for the desk… (cancel)') + '</button>';
+    return '<button type="button" class="access red" data-act="request"><span class="d"></span>' + T('Ask for access') + '</button>';
   }
 
   function layout() {
@@ -112,18 +121,18 @@
   function pager(pages) {
     var html = '<div class="pager">';
     if (pages > 1) {
-      html += '<button type="button" data-act="page" data-d="-1"' + (page > 0 ? '' : ' disabled') + ' aria-label="Previous page">‹</button>';
+      html += '<button type="button" data-act="page" data-d="-1"' + (page > 0 ? '' : ' disabled') + ' aria-label="' + T('Previous page') + '">‹</button>';
       if (pages <= 8) {
         html += '<span class="dots">';
-        for (var i = 0; i < pages; i++) html += '<button type="button" class="pdot" data-act="page-to" data-page="' + i + '" aria-label="Page ' + (i + 1) + ' of ' + pages + '"' + (i === page ? ' aria-current="page"' : '') + '></button>';
+        for (var i = 0; i < pages; i++) html += '<button type="button" class="pdot" data-act="page-to" data-page="' + i + '" aria-label="' + T('Page {n} of {total}', { n: i + 1, total: pages }) + '"' + (i === page ? ' aria-current="page"' : '') + '></button>';
         html += '</span>';
       } else {
-        html += '<input type="range" class="pslider" min="1" max="' + pages + '" value="' + (page + 1) + '" data-act-change="page" aria-label="Page"><span>' + (page + 1) + ' / ' + pages + '</span>';
+        html += '<input type="range" class="pslider" min="1" max="' + pages + '" value="' + (page + 1) + '" data-act-change="page" aria-label="' + T('Page') + '"><span>' + (page + 1) + ' / ' + pages + '</span>';
       }
-      html += '<button type="button" data-act="page" data-d="1"' + (page < pages - 1 ? '' : ' disabled') + ' aria-label="Next page">›</button>';
+      html += '<button type="button" data-act="page" data-d="1"' + (page < pages - 1 ? '' : ' disabled') + ' aria-label="' + T('Next page') + '">›</button>';
     }
-    html += '<select class="per-page" data-act-change="per-page" aria-label="Files per page">';
-    PAGE_SIZES.forEach(function (n) { html += '<option value="' + n + '"' + (n === PER_PAGE ? ' selected' : '') + '>' + n + ' per page</option>'; });
+    html += '<select class="per-page" data-act-change="per-page" aria-label="' + T('Files per page') + '">';
+    PAGE_SIZES.forEach(function (n) { html += '<option value="' + n + '"' + (n === PER_PAGE ? ' selected' : '') + '>' + T('{n} per page', { n: n }) + '</option>'; });
     return html + '</select></div>';
   }
 
@@ -226,39 +235,39 @@
     if (scrolling) return; // the next poll redraws once the strip has settled
     var active = document.activeElement;
     if (active && active.tagName === 'SELECT' && root.contains(active)) return; // iPad closes an open dropdown when it is redrawn
-    if (!state) { root.innerHTML = '<div class="banner">Loading…</div>'; return; }
+    if (!state) { root.innerHTML = '<div class="banner">' + T('Loading…') + '</div>'; return; }
     var cur = current();
     var list = items();
     var lay = layout();
     var pages = Math.max(1, Math.ceil(Math.ceil(list.length / lay.rows) / lay.cols));
     var html = '<header class="head"><div class="who"><div class="name">' + h(state.guest.name) + '</div><div class="sub">' +
       h(state.service.name) + ' · ' + h(state.service.when || '') + '</div></div>' +
-      '<a class="back" href="' + h(root.dataset.back) + '">← My set</a>' + badge() + '</header>';
+      '<a class="back" href="' + h(root.dataset.back) + '">' + T('← My set') + '</a>' + badge() + '</header>';
 
     if (control()) {
-      html += '<div class="banner ok">Your taps go to the projector. Only your own files; the production desk can take over at any time.</div>';
+      html += '<div class="banner ok">' + T('Your taps go to the projector. Only your own files; the production desk can take over at any time.') + '</div>';
     } else {
-      html += '<div class="banner">Practice: taps don\'t reach the projector. ' +
-        (live && live.online && live.here ? 'Tap <strong>Ask for access</strong> when it\'s your turn; the production desk turns it green.' : 'You can try everything here.') + '</div>';
+      html += '<div class="banner">' + T('Practice: taps don\'t reach the projector.') + ' ' +
+        (live && live.online && live.here ? T('Tap {ask} when it\'s your turn; the production desk turns it green.', { ask: '<strong>' + T('Ask for access') + '</strong>' }) : T('You can try everything here.')) + '</div>';
     }
 
-    var status = 'Screen shows the banner', cls = '';
-    if (cur && cur.pending_id) { status = 'Sending to the screen…'; cls = 'pend'; }
+    var status = T('Screen shows the banner'), cls = '';
+    if (cur && cur.pending_id) { status = T('Sending to the screen…'); cls = 'pend'; }
     else if (cur && cur.asset_id) {
-      status = (cur.simulated ? 'Practice: ' : '') + (cur.audio ? 'Your audio is playing' : cur.kind === 'video' ? 'Your video is on screen' : 'Your picture is on screen');
+      status = (cur.simulated ? T('Practice:') + ' ' : '') + (cur.audio ? T('Your audio is playing') : cur.kind === 'video' ? T('Your video is on screen') : T('Your picture is on screen'));
       cls = 'live';
-    } else if (control() && live.other_on_screen) { status = 'Something else is on screen'; }
+    } else if (control() && live.other_on_screen) { status = T('Something else is on screen'); }
     html += '<div class="status ' + cls + '"><span class="d"></span>' + status + '</div>';
 
     html += '<main class="grid' + (list.length ? '' : ' empty-grid') + '" style="--cols:' + lay.cols + ';--rows:' + lay.rows + '">';
     var slice = list;
-    if (!slice.length) html += '<div class="empty">Your set is empty. Add files on your page first.</div>';
+    if (!slice.length) html += '<div class="empty">' + T('Your set is empty. Add files on your page first.') + '</div>';
     slice.forEach(function (a, i) {
       var n = i + 1;
       var isLive = isOn(a, cur, 'asset_');
       var isPend = !isLive && cur && (cur.pending_entry ? cur.pending_entry === a.item_id : cur.pending_id === a.id && !a.clip);
-      var label = a.kind === 'video' ? 'Video · ' + fmt(a.duration_ms) : a.kind === 'audio' ? 'Audio · ' + fmt(a.duration_ms) : 'Photo';
-      if (a.clip) label = (a.clip.label || 'Clip') + ' · ' + fmt(a.clip.in_ms || 0) + '–' + (a.clip.out_ms ? fmt(a.clip.out_ms) : 'end');
+      var label = a.kind === 'video' ? T('Video') + ' · ' + fmt(a.duration_ms) : a.kind === 'audio' ? T('Audio') + ' · ' + fmt(a.duration_ms) : T('Photo');
+      if (a.clip) label = (a.clip.label || T('Clip')) + ' · ' + fmt(a.clip.in_ms || 0) + '–' + (a.clip.out_ms ? fmt(a.clip.out_ms) : T('end'));
       html += '<button type="button" class="tile' + (isLive ? ' live' : '') + (isPend ? ' pend' : '') + (a.clip ? ' clip' : '') + '" data-act="tap" data-id="' + a.item_id + '">' +
         (a.thumb ? '<img src="' + h(a.thumb) + '" alt="">' : '<span class="ph">' + h(a.kind) + '</span>') +
         '<span class="num">' + n + '</span>' + '<span class="meta">' + h(label) + '</span>' +
@@ -273,9 +282,9 @@
       var a2 = list.filter(function (x) { return isOn(x, cur, 'asset_'); })[0] || list.filter(function (x) { return x.id === cur.asset_id; })[0] || {};
       var sp = { start: cur.start || 0, length: cur.duration_ms || 0 };
       html += '<div class="transport">' +
-        '<button type="button" data-act="seek" data-to="0">From start</button>' +
+        '<button type="button" data-act="seek" data-to="0">' + T('From start') + '</button>' +
         '<button type="button" data-act="skip" data-d="-10000">−10s</button>' +
-        '<button type="button" data-act="' + (cur.paused ? 'play' : 'pause') + '">' + (cur.paused ? 'Play' : 'Pause') + '</button>' +
+        '<button type="button" data-act="' + (cur.paused ? 'play' : 'pause') + '">' + (cur.paused ? T('Play') : T('Pause')) + '</button>' +
         '<button type="button" data-act="skip" data-d="10000">+10s</button>';
       (a2.markers || []).slice().sort(function (x, y) { return x.t_ms - y.t_ms; }).forEach(function (m) {
         var rel = m.t_ms - sp.start;
@@ -287,7 +296,7 @@
     }
 
     html += '<footer class="foot">' + pager(pages) +
-      '<button type="button" class="clear" data-act="clear"' + (cur && (cur.asset_id || cur.pending_id) ? '' : ' disabled') + '>Back to the banner</button></footer>';
+      '<button type="button" class="clear" data-act="clear"' + (cur && (cur.asset_id || cur.pending_id) ? '' : ' disabled') + '>' + T('Back to the banner') + '</button></footer>';
     // Only redraw when something visible changed; the time and bars move in place. Redrawing
     // every second made the page jump, restarted images and could swallow a tap.
     if (html === lastHtml) { showProgress(cur); return; }
@@ -323,7 +332,7 @@
     var pct = cur && cur.duration_ms ? Math.min(100, 100 * cur.position_ms / cur.duration_ms) : 0;
     root.querySelectorAll('[data-progress]').forEach(function (el) { el.style.width = pct + '%'; });
     var left = root.querySelector('[data-left]');
-    if (left && cur) left.textContent = fmt(Math.max(0, (cur.duration_ms || 0) - (cur.position_ms || 0))) + ' left';
+    if (left && cur) left.textContent = T('{left} left', { left: fmt(Math.max(0, (cur.duration_ms || 0) - (cur.position_ms || 0))) });
   }
 
   function send(action, body) {
@@ -334,7 +343,7 @@
       if (res.live) live = res.live;
       if (!res.ok && res.error) toast(res.error);
       render();
-    }).catch(function () { busy = false; toast('No connection.'); });
+    }).catch(function () { busy = false; toast(T('No connection.')); });
   }
 
   // id: the set entry (item_id); one video can have several clips.
@@ -441,8 +450,8 @@
     if (!data || data.ok === false) return;
     var wasControl = control();
     live = data;
-    if (!wasControl && live.control) { sim = null; toast('You control the screen now.'); }
-    if (wasControl && !live.control) toast('The production desk took control back.');
+    if (!wasControl && live.control) { sim = null; toast(T('You control the screen now.')); }
+    if (wasControl && !live.control) toast(T('The production desk took control back.'));
     render();
   }
 
