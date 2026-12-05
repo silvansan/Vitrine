@@ -1900,3 +1900,56 @@ class LanguageTests(TestCase):
         # Back to English.
         self.client.post(f"{self.base}language", {"language": "en"})
         self.assertContains(self.client.get(self.base, HTTP_ACCEPT_LANGUAGE="de"), "Hi Maria")
+
+
+class DownloadTests(TestCase):
+    """/download/agent and /download/companion: the latest release's file, without login."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def test_redirects_to_the_latest_release(self):
+        import io
+        import json as _json
+        from unittest import mock
+
+        release = {"tag_name": "v0.1.35", "html_url": "https://github.com/x/releases/tag/v0.1.35", "assets": [
+            {"name": "SHA256SUMS", "browser_download_url": "https://github.com/x/SHA256SUMS"},
+            {"name": "vitrine-agent.exe", "browser_download_url": "https://github.com/x/vitrine-agent.exe"},
+            {"name": "vitrine-0.1.1.tgz", "browser_download_url": "https://github.com/x/vitrine-0.1.1.tgz"},
+        ]}
+        with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(_json.dumps(release).encode())) as get:
+            r = self.client.get("/download/agent")
+            self.assertEqual(r.status_code, 302)
+            self.assertEqual(r["Location"], "https://github.com/x/vitrine-agent.exe")
+            self.client.get("/download/vitrine-agent.exe")
+            self.assertEqual(get.call_count, 1)  # kept for a while
+        self.assertEqual(self.client.get("/download/nothing").status_code, 404)
+
+    def test_github_unreachable_uses_the_fixed_links(self):
+        from unittest import mock
+
+        with mock.patch("urllib.request.urlopen", side_effect=OSError("offline")):
+            r = self.client.get("/download/agent")
+            self.assertEqual(r["Location"], "https://github.com/silvansan/Vitrine/releases/latest/download/vitrine-agent.exe")
+            r = self.client.get("/download/companion")
+            self.assertEqual(r["Location"], "https://github.com/silvansan/companion-module-vitrine/releases/latest")
+
+    def test_locations_page_shows_the_links_and_old_agents(self):
+        from django.core.cache import cache
+
+        cache.set("vitrine-download-agent", {"version": "0.1.35", "url": "u", "name": "vitrine-agent.exe", "page": "p"})
+        cache.set("vitrine-download-companion", {"version": "0.1.1", "url": "u", "name": "v.tgz", "page": "p"})
+        User.objects.create_superuser("admin", "a@example.org", "pw")
+        self.client.login(username="admin", password="pw")
+        org = Organization.objects.create(name="Main")
+        agent, _ = Agent.create_with_token("PC")
+        agent.version = "0.1.30"
+        agent.save()
+        Location.objects.create(organization=org, name="Hall", agent=agent)
+        page = self.client.get("/manage/agents/")
+        self.assertContains(page, "Download the agent v0.1.35")
+        self.assertContains(page, "Companion module v0.1.1")
+        self.assertContains(page, "v0.1.35 available")

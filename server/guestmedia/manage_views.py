@@ -33,6 +33,7 @@ from .models import (
     new_guest_token,
 )
 from . import config as vitrine_config
+from . import downloads
 from .orgs import check_org, org_view
 from .notify import notify_agents
 from .signing import sign_pairing
@@ -669,6 +670,7 @@ def agents(request):
             messages.success(request, f"{grant.name} will be unpaired as soon as the agent syncs.")
             return redirect("manage-agents")
     locations = org.locations.select_related("agent").prefetch_related("agent__grants")
+    latest_agent = downloads.latest("agent")
     return render(
         request,
         "guestmedia/manage/agents.html",
@@ -677,6 +679,10 @@ def agents(request):
             "unassigned": Agent.objects.filter(location__isnull=True),
             "new_token": new_token,
             "pairing": pairing,
+            "latest_agent": latest_agent,
+            "latest_companion": downloads.latest("companion"),
+            "outdated": {l.agent.pk for l in locations if getattr(l, "agent", None) and latest_agent
+                         and downloads.is_older(l.agent.version, latest_agent["version"])},
         },
     )
 

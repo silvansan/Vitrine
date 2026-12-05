@@ -92,6 +92,9 @@ VITRINE_FILMSTRIP_INTERVAL = env_int("VITRINE_FILMSTRIP_INTERVAL", 5)
 VITRINE_MAX_UPLOAD_MB = env_int("VITRINE_MAX_UPLOAD_MB", 4096)
 # When true, nginx serves protected files through X-Accel-Redirect (Docker setup).
 VITRINE_X_ACCEL = env_bool("VITRINE_X_ACCEL", False)
+# Where /download/agent and /download/companion take the latest release from (GitHub owner/repo).
+VITRINE_AGENT_REPO = os.environ.get("VITRINE_AGENT_REPO", "silvansan/Vitrine")
+VITRINE_COMPANION_REPO = os.environ.get("VITRINE_COMPANION_REPO", "silvansan/companion-module-vitrine")
 
 INSTALLED_APPS = [
     "daphne",

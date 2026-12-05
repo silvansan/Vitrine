@@ -10,7 +10,7 @@ The agent is one Windows service (`vitrine-agent.exe`) plus a tray icon (`vitrin
 
 ## 2. Install or update
 
-1. Download **`vitrine-agent.exe`** from the latest GitHub release (it carries the tray icon program inside it; from 0.1.29 that one file is all you need) and put it anywhere, e.g. Downloads.
+1. Download **`vitrine-agent.exe`**: on the vMix PC open `https://<your server>/download/agent` (no login; always the latest version), or use **Download the agent** on **Locations & tablets**, or take it from the latest GitHub release (it carries the tray icon program inside it; from 0.1.29 that one file is all you need) and put it anywhere, e.g. Downloads.
 2. **Double-click `vitrine-agent.exe`** and allow the Windows permission prompt. It:
    - stops the agent and tray if an older version is running,
    - copies itself and `vitrine-tray.exe` to `C:\Program Files\Vitrine\`,
@@ -84,7 +84,7 @@ The tray icon turns red while guest media is live and grey when vMix or the agen
 The module lives in its own repo, [silvansan/companion-module-vitrine](https://github.com/silvansan/companion-module-vitrine): guest buttons, file buttons for the selected guest, Clear screen, play/pause/seek, markers, pulpit page, and variables like `live_kind` for triggers (dim the lights and open the Wing playback channel while a video plays).
 
 1. On the settings page, under **Integrations**, click **Create API key** and copy it (it is shown once; only its hash is stored). **Revoke** stops it at once.
-2. In Companion, import the module's `.tgz` (**Modules → Import module package**), add a **Vitrine** connection with the agent address, port 8090 and the key.
+2. Download the module: `https://<your server>/download/companion` (or **Download the Companion module** on **Locations & tablets**) gives the `.tgz` of its latest release. In Companion, import it (**Modules → Import module package**), add a **Vitrine** connection with the agent address, port 8090 and the key.
 3. If Companion runs on another PC, the agent must listen on the LAN (`"listen": "0.0.0.0:8090"` under Connection settings; the installer's firewall rule already allows port 8090).
 
 A key acts like a back tablet. It is sent as `Authorization: Bearer vik_…` or, for the WebSocket, as `/ws?key=vik_…`. Besides the tablet endpoints, integrations can address files by number: `POST /api/take {"guest": 2, "file": 3, "from": "start"|"resume"}` (1-based, in tablet order, counting only files on this PC; a clip counts as its own file and plays from its mark in to its mark out) and `POST /api/pulpit {"guest": 2}`.

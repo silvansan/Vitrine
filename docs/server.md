@@ -243,3 +243,7 @@ Signing in over plain http (for example `http://100.x.x.x:8080` over Tailscale, 
 Every deployment serves this documentation at `https://<your-vitrine>/docs/`: the README and every page of the repo's `docs/` folder, with a search box (press `/`). It needs no login, so new team members can read the setup before they have an account. The sign-in page and the manage pages link to it.
 
 The GitHub build copies `docs/` and `README.md` into the server image. To add a page, put a new `.md` file in `docs/`; it appears in the sidebar after the built-in pages. If you build the image yourself, copy them first: `cp -r docs server/docs && cp README.md server/docs/`.
+
+## Downloads for the vMix PC
+
+`/download/agent` and `/download/companion` redirect to the file of the latest GitHub release (`vitrine-agent.exe`, and the Companion module's `.tgz`), so these addresses never change; they need no login, like the files on GitHub. **Locations & tablets** has a button for each with the latest version, and marks an agent that runs an older version (*v… available*). The latest release is looked up with GitHub's API and kept for 15 minutes; if GitHub can't be reached, the links go to the release pages instead. Another repository (a fork): `VITRINE_AGENT_REPO`, `VITRINE_COMPANION_REPO` (`owner/repo`).

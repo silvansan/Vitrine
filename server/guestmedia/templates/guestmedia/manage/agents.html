@@ -4,6 +4,17 @@
 <h1>Locations &amp; tablets</h1>
 <p class="muted">A location is a venue or hall with one vMix PC (its agent). The agent receives the location's events and downloads their files ahead of time; its tablets work on the local network.</p>
 
+<section class="card">
+  <h2>Downloads for the vMix PC</h2>
+  <div class="actions">
+    <a class="btn primary" href="{% url 'download' 'agent' %}">Download the agent{% if latest_agent %} v{{ latest_agent.version }}{% endif %} (vitrine-agent.exe)</a>
+    <a class="btn" href="{% url 'download' 'companion' %}">Download the Companion module{% if latest_companion %} v{{ latest_companion.version }}{% endif %} (.tgz)</a>
+  </div>
+  <p class="muted note">These links always give the latest version; on the vMix PC you can also type
+    <code>{{ request.scheme }}://{{ request.get_host }}{% url 'download' 'agent' %}</code> (no login needed).
+    The agent: double-click it to install or update (from 0.1.28 it updates itself). The module: in Companion, <em>Modules → Import module package</em>.</p>
+</section>
+
 {% if new_token %}
 <section class="card highlight">
   <h2>Agent token</h2>
@@ -32,7 +43,7 @@
 <section class="card">
   <div class="row-head">
     <h2>{% if a %}<span class="dot {% if a.is_online %}on{% endif %}"></span> {% endif %}{{ l.name }}</h2>
-    {% if a %}<span class="muted">agent {{ a.name }} · token vta_{{ a.token_prefix }}… {% if a.version %}· v{{ a.version }}{% endif %}</span>{% endif %}
+    {% if a %}<span class="muted">agent {{ a.name }} · token vta_{{ a.token_prefix }}… {% if a.version %}· v{{ a.version }}{% endif %}{% if a.pk in outdated %} · <span class="error">v{{ latest_agent.version }} available</span>{% endif %}</span>{% endif %}
   </div>
   {% url 'location-tablet' l.tablet_slug as tablet_path %}
   <div class="guest-row">
