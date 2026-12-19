@@ -20,9 +20,9 @@ from .models import Favorite, Guest, Marker, MediaAsset, MediaSet, Person, Perso
 
 def load_person(token, request=None, check_pin=True):
     """The person behind a link. With a request, also checks this device entered the PIN (pins.PinRequired)."""
-    person = Person.objects.select_related("organization").filter(token=token).first()
+    person = Person.objects.prefetch_related("organizations").filter(token=token).first()
     if person is None:
-        alias = PersonAlias.objects.select_related("person__organization").filter(token=token).first()
+        alias = PersonAlias.objects.select_related("person").filter(token=token).first()
         if alias is None:
             raise Http404("This link doesn't work (any more). Ask the production team for a new one.")
         person = alias.person
@@ -39,12 +39,17 @@ def load_guest(request, token, required=True, check_pin=True):
     event_id = request.GET.get("e", "")
     guest = None
     if event_id.isdigit():
-        guest = person.guests.select_related("service", "service__location", "person__organization").filter(service_id=int(event_id)).first()
+        guest = person.guests.select_related("service", "service__location__organization", "person").filter(service_id=int(event_id)).first()
     if guest is None:
         guest = person.current_participation()
     if guest is None and required:
         raise Http404("You aren't in an event yet. The production team will add you.")
     return person, guest
+
+
+def event_org(guest):
+    """The organization whose library the person picks from on this event."""
+    return guest.service.organization or guest.person.organization
 
 
 def read_json(request):
@@ -71,7 +76,7 @@ def asset_for_guest(asset, guest):
     if asset.uploaded_by_id == person.id:
         when = i18n.t(lang, "Your upload")
         group = "mine"
-    elif asset.organization_id and asset.organization_id != person.organization_id:
+    elif asset.organization_id and asset.organization_id != getattr(event_org(guest), "pk", None):
         when = i18n.t(lang, "Shared by {name}", name=asset.organization.name)
         group = "shared"
     elif asset.service_id == guest.service_id:
@@ -139,7 +144,7 @@ def page(request, token):
 def pin_page(request, person):
     """Ask for the PIN; on success remember this device and show the page."""
     error = ""
-    choosing = not person.has_pin
+    choosing = not person.has_pin and not person.has_account
     if request.method == "POST":
         if choosing:
             ok, error = pins.choose_pin(request, person, request.POST.get("pin", ""), request.POST.get("pin2", ""))
@@ -175,6 +180,69 @@ def change_pin(request, token):
         "guestmedia/guest_pin_change.html",
         {"person": person, "error": i18n.message(i18n.language_for(request, person), error), "done": done,
          "min_len": pins.MIN_LEN, "max_len": pins.MAX_LEN, **lang_context(request, person)},
+    )
+
+
+@require_http_methods(["GET", "POST"])
+def account(request, token):
+    """A signed-in person creates their account (email + password) or changes it."""
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_email
+
+    person = load_person(token, request)
+    lang = i18n.language_for(request, person)
+    error = ""
+    done = False
+    if request.method == "POST":
+        email = request.POST.get("email", "").strip().lower()
+        password = request.POST.get("password", "")
+        try:
+            validate_email(email)
+        except ValidationError:
+            error = "Enter a valid email address."
+        if not error and person.has_account and not pins.staff_can_open(request, person) \
+                and not person.check_password(request.POST.get("current", "")):
+            error = "Your current password isn't right."
+        if not error and Person.objects.filter(email=email).exclude(pk=person.pk).exists():
+            error = "That email is already used by another account."
+        if not error and (password or not person.has_account):
+            if password != request.POST.get("password2", ""):
+                error = "The two passwords aren't the same."
+            else:
+                try:
+                    validate_password(password)
+                except ValidationError:
+                    error = "Choose a password of at least 8 characters that isn't too common."
+        if not error:
+            person.email = email
+            if password:
+                person.set_password(password)
+            person.save(update_fields=["email", "password"])
+            done = True
+    return render(
+        request,
+        "guestmedia/guest_account.html",
+        {"person": person, "error": i18n.message(lang, error), "done": done, **lang_context(request, person)},
+    )
+
+
+@require_http_methods(["GET", "POST"])
+def sign_in(request):
+    """/me/: sign in with an account's email and password, on any device, without the link."""
+    error = ""
+    email = ""
+    if request.method == "POST":
+        email = request.POST.get("email", "")
+        person, error = pins.sign_in(request, email, request.POST.get("password", ""))
+        if person is not None:
+            return pins.remember_device(request, HttpResponseRedirect(f"/g/{person.token}/"), person)
+    lang = i18n.language_for(request, None)
+    return render(
+        request,
+        "guestmedia/guest_signin.html",
+        {"error": i18n.message(lang, error), "email": email, "lang": lang},
+        status=401 if error else 200,
     )
 
 
@@ -230,7 +298,7 @@ def api_state(request, token):
     my_set = []
     for item in media_set.items.order_by("position", "id"):
         asset = set_assets.get(item.asset_id)
-        if asset is None or not asset.visible_to(person):
+        if asset is None or not asset.visible_to(guest):
             continue
         entry = asset_for_guest(asset, guest)
         entry["item_id"] = item.pk
@@ -240,7 +308,7 @@ def api_state(request, token):
     library = []
     if person.can_browse:
         candidates = (
-            MediaAsset.library_for(person.organization)
+            MediaAsset.library_for(event_org(guest))
             .exclude(pk__in=in_set)
             .select_related("service", "organization")
             .prefetch_related("markers")[:400]
@@ -256,7 +324,7 @@ def api_state(request, token):
     library_ids = {item["id"] for item in library}
     favorites = []
     for fav in Favorite.objects.filter(person=person).select_related("asset__service", "asset__organization").prefetch_related("asset__markers"):
-        if fav.asset.visible_to(person):
+        if fav.asset.visible_to(guest):
             item = asset_for_guest(fav.asset, guest)
             item["in_set"] = fav.asset_id in in_set
             favorites.append(item)
@@ -297,7 +365,7 @@ def api_set_copy(request, token):
         last = media_set.items.order_by("-position").first()
         position = (last.position + 1) if last else 0
         for item in source.items.select_related("asset").order_by("position", "id"):
-            if not item.asset.visible_to(person):
+            if not item.asset.visible_to(guest):
                 continue
             same = media_set.items.filter(asset=item.asset, in_ms=item.in_ms, out_ms=item.out_ms)
             if same.exists():
@@ -316,7 +384,7 @@ def api_set_add(request, token):
     media_set = guest.get_set()
     with transaction.atomic():
         for asset in MediaAsset.objects.filter(pk__in=ids):
-            if asset.visible_to(person):
+            if asset.visible_to(guest):
                 media_set.add_asset(asset)
     return api_state(request_as_get(request), token)
 
@@ -392,7 +460,7 @@ def api_set_clip(request, token):
     media_set = guest.get_set()
     if body.get("mode") == "restore":
         asset = MediaAsset.objects.filter(pk=body.get("asset_id")).first()
-        if asset is None or not asset.visible_to(person):
+        if asset is None or not asset.visible_to(guest):
             raise Http404()
     try:
         save_clip(media_set, body)
@@ -407,7 +475,7 @@ def api_marker_add(request, token):
     person, guest = load_guest(request, token)
     body = read_json(request)
     asset = get_object_or_404(MediaAsset, pk=body.get("asset_id"))
-    if not asset.visible_to(person) or not asset.is_timed:
+    if not asset.visible_to(guest) or not asset.is_timed:
         raise Http404()
     label = str(body.get("label", "")).strip()[:60]
     try:
@@ -600,7 +668,7 @@ def api_favorite(request, token):
     person, guest = load_guest(request, token)
     data = read_json(request)
     asset = MediaAsset.objects.filter(pk=data.get("asset_id") or 0).first()
-    if asset is not None and asset.visible_to(person):
+    if asset is not None and asset.visible_to(guest):
         if data.get("on"):
             Favorite.objects.get_or_create(person=person, asset=asset)
         else:

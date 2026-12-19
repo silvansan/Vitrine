@@ -37,7 +37,7 @@ Guests ──upload link──▶ Vitrine server (Portainer: Django + worker + f
 ## What it does
 
 - **Photos, videos and audio** (MP3, M4A, WAV…). Audio plays with the default input staying on the projector, or shows its cover/title card, as you choose.
-- **Organizations, locations and roaming people**: each venue's vMix PC (location) gets only its own events and downloads their files before the day. A person keeps **one link** for every event and location; organizations can share media with each other.
+- **Organizations, locations and roaming people**: each venue's vMix PC (location) gets only its own events and downloads their files before the day. A person keeps **one link** for every event and location, can belong to several organizations, and can have an account (email and password) whose files go with them; organizations can share media with each other.
 - **Alerts** to Telegram or email (uploads to approve, with Approve / Reject buttons right in Telegram; guests asking for the screen; files that couldn't be converted; first uploads; a morning summary on event days; vMix PC offline; "all files ready for tomorrow?") and **nightly backups** of the database and media to a NAS, S3, Azure, FTP/SFTP or SMB.
 - **Personal link** with a QR code, protected by a **PIN** asked once per device (devices can be signed out from the backend). Guests upload (resumable, so venue Wi-Fi dropouts don't matter), pick files from the shared library, put them in order, and add named start points (markers) to videos.
 - **Approval queue** before anything can be shown, plus a library with filters ("not used for 90 days"), bulk delete, a 30-day trash and private files.

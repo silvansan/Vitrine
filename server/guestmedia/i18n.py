@@ -402,6 +402,75 @@ T = {
         "fr": "Le début est trop près de la fin de la vidéo.",
         "ro": "Începutul e prea aproape de finalul videoclipului.",
     },
+    # ---------- accounts (email + password, /me/) ----------
+    "My account": {"de": "Mein Konto", "fr": "Mon compte", "ro": "Contul meu"},
+    "Create an account": {"de": "Konto erstellen", "fr": "Créer un compte", "ro": "Creează un cont"},
+    "Account saved": {"de": "Konto gespeichert", "fr": "Compte enregistré", "ro": "Cont salvat"},
+    "On any phone or computer, open {url} and sign in with {email} and your password. Your link keeps working too.": {
+        "de": "Öffne auf jedem Telefon oder Computer {url} und melde dich mit {email} und deinem Passwort an. Dein Link funktioniert weiterhin.",
+        "fr": "Sur n'importe quel téléphone ou ordinateur, ouvre {url} et connecte-toi avec {email} et ton mot de passe. Ton lien fonctionne toujours.",
+        "ro": "Pe orice telefon sau calculator, deschide {url} și conectează-te cu {email} și parola ta. Linkul tău merge în continuare.",
+    },
+    "With an account you can sign in on any phone or computer at {url}, without your link. Your files, sets and link stay the same, in every organization you take part in.": {
+        "de": "Mit einem Konto meldest du dich auf jedem Telefon oder Computer unter {url} an, ohne deinen Link. Deine Dateien, Auswahlen und dein Link bleiben gleich, in jeder Organisation, bei der du mitmachst.",
+        "fr": "Avec un compte, tu te connectes sur n'importe quel téléphone ou ordinateur à {url}, sans ton lien. Tes fichiers, sélections et ton lien restent les mêmes, dans chaque organisation où tu participes.",
+        "ro": "Cu un cont te conectezi pe orice telefon sau calculator la {url}, fără link. Fișierele, seturile și linkul tău rămân aceleași, în fiecare organizație la care participi.",
+    },
+    "Email": {"de": "E-Mail", "fr": "E-mail", "ro": "E-mail"},
+    "Password": {"de": "Passwort", "fr": "Mot de passe", "ro": "Parolă"},
+    "Current password": {"de": "Aktuelles Passwort", "fr": "Mot de passe actuel", "ro": "Parola actuală"},
+    "New password": {"de": "Neues Passwort", "fr": "Nouveau mot de passe", "ro": "Parolă nouă"},
+    "New password again": {"de": "Neues Passwort noch einmal", "fr": "Nouveau mot de passe encore", "ro": "Parola nouă încă o dată"},
+    "Leave the new password empty to keep your current one.": {
+        "de": "Lass das neue Passwort leer, um dein aktuelles zu behalten.",
+        "fr": "Laisse le nouveau mot de passe vide pour garder l'actuel.",
+        "ro": "Lasă parola nouă goală ca să o păstrezi pe cea actuală.",
+    },
+    "Save": {"de": "Speichern", "fr": "Enregistrer", "ro": "Salvează"},
+    "Sign in": {"de": "Anmelden", "fr": "Se connecter", "ro": "Conectare"},
+    "Sign in with the email and password of your account to open your set.": {
+        "de": "Melde dich mit der E-Mail und dem Passwort deines Kontos an, um deine Auswahl zu öffnen.",
+        "fr": "Connecte-toi avec l'e-mail et le mot de passe de ton compte pour ouvrir ta sélection.",
+        "ro": "Conectează-te cu e-mailul și parola contului ca să-ți deschizi setul.",
+    },
+    "No account yet? Open the link you received, then choose Create an account. Forgot your password? Ask the production team to reset it.": {
+        "de": "Noch kein Konto? Öffne den Link, den du bekommen hast, und wähle Konto erstellen. Passwort vergessen? Bitte das Technik-Team, es zurückzusetzen.",
+        "fr": "Pas encore de compte ? Ouvre le lien reçu, puis choisis Créer un compte. Mot de passe oublié ? Demande à l'équipe technique de le réinitialiser.",
+        "ro": "Nu ai încă un cont? Deschide linkul primit și alege Creează un cont. Ți-ai uitat parola? Roagă echipa tehnică să o reseteze.",
+    },
+    "PIN or password": {"de": "PIN oder Passwort", "fr": "Code PIN ou mot de passe", "ro": "PIN sau parolă"},
+    "Enter your PIN or your account password. This phone will remember it, so you only do this once.": {
+        "de": "Gib deine PIN oder dein Kontopasswort ein. Dieses Telefon merkt es sich, du machst das nur einmal.",
+        "fr": "Saisis ton code PIN ou le mot de passe de ton compte. Ce téléphone s'en souviendra, tu ne le fais qu'une fois.",
+        "ro": "Introdu PIN-ul sau parola contului. Telefonul acesta îl ține minte, deci faci asta o singură dată.",
+    },
+    "That PIN or password isn't right. {left} tries left.": {
+        "de": "PIN oder Passwort stimmt nicht. Noch {left} Versuche.",
+        "fr": "Le code PIN ou le mot de passe n'est pas bon. Encore {left} essais.",
+        "ro": "PIN-ul sau parola nu e corectă. Mai ai {left} încercări.",
+    },
+    "That email or password isn't right.": {
+        "de": "E-Mail oder Passwort stimmt nicht.", "fr": "L'e-mail ou le mot de passe n'est pas bon.", "ro": "E-mailul sau parola nu e corectă.",
+    },
+    "This account has expired. Ask the production team.": {
+        "de": "Dieses Konto ist abgelaufen. Frag das Technik-Team.", "fr": "Ce compte a expiré. Demande à l'équipe technique.", "ro": "Contul a expirat. Întreabă echipa tehnică.",
+    },
+    "Too many wrong tries. Try again in a few minutes, or ask the production team.": {
+        "de": "Zu viele falsche Versuche. Versuch es in ein paar Minuten wieder oder frag das Technik-Team.",
+        "fr": "Trop d'essais erronés. Réessaie dans quelques minutes, ou demande à l'équipe technique.",
+        "ro": "Prea multe încercări greșite. Încearcă din nou peste câteva minute sau întreabă echipa tehnică.",
+    },
+    "Enter a valid email address.": {"de": "Gib eine gültige E-Mail-Adresse ein.", "fr": "Saisis une adresse e-mail valide.", "ro": "Introdu o adresă de e-mail validă."},
+    "Your current password isn't right.": {"de": "Dein aktuelles Passwort stimmt nicht.", "fr": "Ton mot de passe actuel n'est pas bon.", "ro": "Parola actuală nu e corectă."},
+    "That email is already used by another account.": {
+        "de": "Diese E-Mail wird schon von einem anderen Konto verwendet.", "fr": "Cet e-mail est déjà utilisé par un autre compte.", "ro": "Acest e-mail e deja folosit de alt cont.",
+    },
+    "The two passwords aren't the same.": {"de": "Die beiden Passwörter sind nicht gleich.", "fr": "Les deux mots de passe ne sont pas identiques.", "ro": "Cele două parole nu sunt la fel."},
+    "Choose a password of at least 8 characters that isn't too common.": {
+        "de": "Wähle ein Passwort mit mindestens 8 Zeichen, das nicht zu einfach ist.",
+        "fr": "Choisis un mot de passe d'au moins 8 caractères, pas trop courant.",
+        "ro": "Alege o parolă de cel puțin 8 caractere, care să nu fie prea comună.",
+    },
 }
 
 DAYS = {
@@ -434,6 +503,7 @@ PATTERNS = [
      "Too many wrong PINs. The link is locked for {minutes} minutes."),
     (re.compile(r"^That PIN isn't right\. (?P<left>\d+) tr(?:ies|y) left\.$"), "That PIN isn't right. {left} tries left."),
     (re.compile(r"^Choose (?P<min>\d+) to (?P<max>\d+) digits\.$"), "Choose {min} to {max} digits."),
+    (re.compile(r"^That PIN or password isn't right\. (?P<left>\d+) tr(?:ies|y) left\.$"), "That PIN or password isn't right. {left} tries left."),
 ]
 
 

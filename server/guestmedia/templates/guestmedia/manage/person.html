@@ -45,6 +45,38 @@
 </section>
 </div>
 
+<div class="grid-2">
+<section class="card">
+  <h2>Organizations</h2>
+  <p class="muted">{{ person.name }} keeps the same link, PIN, account and their own files in every organization they belong to.</p>
+  {% if org_choices %}
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="action" value="set_orgs">
+    {% for o in org_choices %}<p><label><input type="checkbox" name="org" value="{{ o.pk }}"{% if o.pk in person_org_ids %} checked{% endif %}> {{ o.name }}{% if o.pk == person.organization_id %} <span class="muted">(home)</span>{% endif %}</label></p>{% endfor %}
+    <button class="btn" type="submit">Save organizations</button>
+  </form>
+  <p class="muted">Unticking an organization keeps their past events there as history and takes them off its upcoming events.</p>
+  {% else %}
+  <ul>
+    {% for o in shared_orgs %}<li>{{ o.name }}
+      <form method="post" class="inline" onsubmit="return confirm('Remove {{ person.name|escapejs }} from {{ o.name|escapejs }}? Past events stay as history; upcoming events there are dropped. Their files stay theirs.')">{% csrf_token %}<input type="hidden" name="action" value="leave_org"><input type="hidden" name="org_id" value="{{ o.pk }}"><button class="btn small" type="submit">Remove from {{ o.name }}</button></form>
+    </li>{% endfor %}
+  </ul>
+  {% if other_org_count %}<p class="muted">Also in {{ other_org_count }} other organization{{ other_org_count|pluralize }}.</p>{% endif %}
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Account</h2>
+  {% if person.has_account %}
+  <p>Signs in as <strong>{{ person.email }}</strong> at <code>/me/</code> on any device, or with their link. The password also unlocks a new device instead of the PIN.</p>
+  <form method="post" class="inline" onsubmit="return confirm('Clear the password and sign out every device? They can choose a new one after opening their link.')">{% csrf_token %}<input type="hidden" name="action" value="clear_password"><button class="btn small" type="submit">Reset password</button></form>
+  {% else %}
+  <p class="muted">No password yet. {{ person.name }} can create an account (email and password) on their page; then they sign in at <code>/me/</code> on any device without the link. Their link keeps working.</p>
+  {% endif %}
+</section>
+</div>
+
 <section class="card">
   <div class="row-head">
     <h2>Signed-in devices</h2>
@@ -106,6 +138,12 @@
   </div>
 </section>
 
+{% if all_org_count > 1 and not org_choices %}
+<section class="card danger-zone">
+  <h2>Delete {{ person.name }}</h2>
+  <p class="muted">{{ person.name }} is also in other organizations, so you can't delete them. Use <strong>Remove from …</strong> under Organizations instead.</p>
+</section>
+{% else %}
 <section class="card danger-zone">
   <h2>Delete {{ person.name }}</h2>
   <p class="muted">Their link and PIN stop working and they leave all events. <strong>Their files stay in the library</strong> (shown as from {{ person.name }}), and stay in other people's sets; their own sets go. Files they had marked private become normal library files. To remove files too, use the Library.</p>
@@ -113,4 +151,5 @@
     {% csrf_token %}<input type="hidden" name="action" value="delete"><button class="btn danger" type="submit">Delete person</button>
   </form>
 </section>
+{% endif %}
 {% endblock %}

@@ -15,7 +15,7 @@ The server becomes the main hub: it keeps the database and the files and convert
 | **Organization** | A team with its own staff accounts, library and people. Not separate customers: organizations can share media with each other. | (none: one implicit organization) |
 | **Location** | One venue or hall. **A location is one agent, which is one vMix PC**, with its default input and transition settings. | the single agent |
 | **Event** | A period at a location (one day, several days, open-ended or ongoing), with the sets that will be used there. | "service" (one date) |
-| **Person** | Someone who brings media. Belongs to the organization and **roams**: one permanent link, one library, used at any event and any location. | "guest" (per service) |
+| **Person** | Someone who brings media. Belongs to **one or more organizations** and **roams**: one permanent link, their own files, used at any event and any location of those organizations. Can have an account (email + password, sign-in at `/me/`). | "guest" (per service) |
 | **Tablet** | A back or pulpit tablet. Stays with its location and talks to that agent over the LAN. Several back tablets per location are fine (e.g. two technicians). | same |
 
 ```
@@ -49,6 +49,15 @@ The manifest an agent downloads lists only:
 
 Files not used by any of its events are pruned as they are today.
 
+## People in several organizations
+
+A person is an account of its own, not a row inside one organization. `Person.organizations` lists the organizations they belong to; `Person.organization` is their home (the first one), always one of them. Joining another organization changes nothing for the person: same link, PIN, signed-in devices and account.
+
+- **Their files go with them.** A file they upload belongs to the organization of the event they uploaded for (it approves it and has it in its library) and to them: they can use it in any event of any of their organizations.
+- **Libraries stay separate.** On a given event, they pick from that event's organization's library and what is shared with it, so one organization's library never shows up in another's events.
+- **Leaving** an organization keeps their past events there as history, drops its upcoming events, and moves their home to another organization if needed.
+- **Staff** only see a person's events and uploads in organizations they manage; they can add someone from another organization by account email or link, and can only delete a person who is in no other organization.
+
 ## Sharing between organizations
 
 - Each organization has its own library.
@@ -68,7 +77,7 @@ The migration creates one organization and one location ("Main") for the existin
 
 ## Where it lives in the code
 
-- Models: `Organization`, `Location`, `Person`, `PersonAlias`, `Service` (event), `Guest` (person in an event) in `server/guestmedia/models.py`; migration `0003_organizations`.
+- Models: `Organization`, `Location`, `Person`, `PersonAlias`, `Service` (event), `Guest` (person in an event) in `server/guestmedia/models.py`; migration `0003_organizations`; people in several organizations and accounts: `0026_portable_people`, `Person.join()` / `Person.leave()`.
 - What an agent receives: `events_for()` in `server/guestmedia/manifest.py`.
 - Staff pages: `manage_views.py` (`people`, `person_detail`, `organization`, locations in `agents`); current organization in `orgs.py`.
 - Guest page: `load_guest()` in `guest_views.py` picks the event from `?e=` or the person's next event.

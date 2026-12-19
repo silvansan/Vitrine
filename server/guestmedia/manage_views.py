@@ -28,6 +28,7 @@ from .models import (
     MediaSet,
     Organization,
     Person,
+    PersonAlias,
     ScreenGrant,
     Service,
     SetItem,
@@ -67,8 +68,37 @@ class EventForm(forms.ModelForm):
 class PersonForm(forms.ModelForm):
     class Meta:
         model = Person
-        fields = ["name", "can_upload", "can_browse", "expires_at"]
+        fields = ["name", "email", "can_upload", "can_browse", "expires_at"]
+        labels = {"email": "Email (for their account)"}
+        help_texts = {"email": "Optional. With an email and a password they can sign in at /me/ on any device."}
         widgets = {"expires_at": forms.DateTimeInput(attrs={"type": "datetime-local"})}
+
+
+def find_person(who):
+    """A person by their account email or their link (or just the code at the end of it)."""
+    import re
+
+    who = (who or "").strip()
+    if not who:
+        return None
+    if "@" in who and "/" not in who:
+        return Person.objects.filter(email=who.lower()).first()
+    match = re.search(r"/g/([^/?#]+)", who)
+    token = match.group(1) if match else who
+    person = Person.objects.filter(token=token).first()
+    if person is None:
+        alias = PersonAlias.objects.select_related("person").filter(token=token).first()
+        person = alias.person if alias else None
+    return person
+
+
+def person_orgs_for(request, person):
+    """The person's organizations that this staff member manages (all of them for super-admins)."""
+    orgs = list(person.organizations.all())
+    if request.user.is_superuser:
+        return orgs
+    mine = {o.pk for o in request.orgs}
+    return [o for o in orgs if o.pk in mine]
 
 
 def org_events(org):
@@ -213,7 +243,7 @@ def service_detail(request, pk):
         elif action == "add_person":
             person = None
             if request.POST.get("person_id", "").isdigit():
-                person = get_object_or_404(Person, pk=request.POST["person_id"], organization=org)
+                person = get_object_or_404(Person, pk=request.POST["person_id"], organizations=org)
             elif request.POST.get("name", "").strip():
                 person = Person.objects.create(organization=org, name=request.POST["name"].strip()[:120])
             if person:
@@ -267,7 +297,7 @@ def service_detail(request, pk):
             "service": event,
             "service_form": EventForm(instance=event, org=org),
             "guests": guests,
-            "people": Person.objects.filter(organization=org).exclude(pk__in=in_event),
+            "people": Person.objects.filter(organizations=org).exclude(pk__in=in_event),
             "sets": sets,
             "pending": pending,
         },
@@ -288,18 +318,36 @@ def people(request):
                 add_to_event(person, get_object_or_404(org_events(org), pk=event_id))
             messages.success(request, f"Link created for {person.name}.")
             return redirect("manage-person", person.pk)
+        if request.POST.get("action") == "add_existing":
+            person = find_person(request.POST.get("who", ""))
+            if person is None:
+                messages.error(request, "Nobody has that email or link. Check it, or create a new link below.")
+            elif person.belongs_to(org):
+                messages.info(request, f"{person.name} is already in {org.name}.")
+                return redirect("manage-person", person.pk)
+            else:
+                person.join(org)
+                messages.success(
+                    request,
+                    f"{person.name} is now also in {org.name}, with the same link, PIN and their own files. "
+                    "Add them to an event below.",
+                )
+                return redirect("manage-person", person.pk)
+            return redirect("manage-people")
     else:
         form = PersonForm()
     q = request.GET.get("q", "").strip()
-    everyone = Person.objects.filter(organization=org).annotate(
-        event_count=Count("guests", distinct=True), upload_count=Count("uploads", distinct=True)
+    everyone = Person.objects.filter(organizations=org).annotate(
+        event_count=Count("guests", filter=Q(guests__service__location__organization=org), distinct=True),
+        upload_count=Count("uploads", filter=Q(uploads__organization=org), distinct=True),
+        org_count=Count("organizations", distinct=True),
     )
     if q:
         everyone = everyone.filter(name__icontains=q)
     yesterday = timezone.localdate() - timedelta(days=1)
     rows = list(everyone[:300])
     upcoming = {}
-    upcoming_guests = Guest.objects.filter(person__in=rows).filter(
+    upcoming_guests = Guest.objects.filter(person__in=rows, service__location__organization=org).filter(
         Q(service__ends_on__isnull=True) | Q(service__ends_on__gte=yesterday)
     ).select_related("service__location").order_by("service__starts_on")
     for g in upcoming_guests:
@@ -316,7 +364,10 @@ def people(request):
 @org_view
 def person_detail(request, pk):
     person = get_object_or_404(Person.objects.select_related("organization"), pk=pk)
-    check_org(request, person.organization)
+    shared_orgs = person_orgs_for(request, person)
+    if not shared_orgs and not request.user.is_superuser:
+        raise Http404()
+    shared_ids = {o.pk for o in shared_orgs}
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "update":
@@ -325,13 +376,37 @@ def person_detail(request, pk):
                 form.save()
                 MediaAsset.objects.filter(uploaded_by=person).update(owner_name=person.name)
                 messages.success(request, "Saved.")
+            else:
+                messages.error(request, "Please check: " + "; ".join(e for errs in form.errors.values() for e in errs))
         elif action == "add_event":
-            event = get_object_or_404(org_events(person.organization), pk=request.POST.get("event_id"))
+            event = get_object_or_404(Service.objects.filter(location__organization__in=shared_ids), pk=request.POST.get("event_id"))
             add_to_event(person, event)
             messages.success(request, f"Added to {event}. Its agent will download {person.name}'s files ahead of time.")
         elif action == "remove_event":
-            Guest.objects.filter(pk=request.POST.get("guest_id"), person=person).delete()
+            Guest.objects.filter(pk=request.POST.get("guest_id"), person=person, service__location__organization__in=shared_ids).delete()
             messages.success(request, "Removed from the event.")
+        elif action == "set_orgs" and request.user.is_superuser:
+            wanted = set(Organization.objects.filter(pk__in=request.POST.getlist("org")).values_list("pk", flat=True))
+            current = set(person.organizations.values_list("pk", flat=True))
+            for org in Organization.objects.filter(pk__in=wanted - current):
+                person.join(org)
+            dropped = 0
+            for org in Organization.objects.filter(pk__in=current - wanted):
+                dropped += person.leave(org)
+            note = f" Taken off {dropped} upcoming event{'s' if dropped != 1 else ''} there." if dropped else ""
+            messages.success(request, "Organizations saved. Their link, PIN and files stay the same." + note)
+        elif action == "leave_org":
+            org = get_object_or_404(Organization, pk=request.POST.get("org_id"), pk__in=shared_ids)
+            dropped = person.leave(org)
+            note = f" Taken off {dropped} upcoming event{'s' if dropped != 1 else ''}." if dropped else ""
+            messages.success(request, f"{person.name} is no longer in {org.name}. Their past events stay as history and their files stay theirs.{note}")
+            if not person_orgs_for(request, person) and not request.user.is_superuser:
+                return redirect("manage-people")
+        elif action == "clear_password":
+            person.set_password("")
+            person.save(update_fields=["password"])
+            person.devices.all().delete()
+            messages.success(request, f"Password cleared and every device signed out. {person.name} can choose a new password on their page after opening their link.")
         elif action == "new_link":
             person.token = new_guest_token()
             person.save(update_fields=["token"])
@@ -360,6 +435,9 @@ def person_detail(request, pk):
             person.devices.all().delete()
             messages.success(request, f"Signed out {count} device{'s' if count != 1 else ''}.")
         elif action == "delete":
+            if person.organizations.count() > 1 and not request.user.is_superuser:
+                messages.error(request, f"{person.name} is also in other organizations. Remove them from this one instead.")
+                return redirect("manage-person", person.pk)
             name = person.name
             uploads = MediaAsset.all_objects.filter(uploaded_by=person)
             count = uploads.count()
@@ -374,7 +452,17 @@ def person_detail(request, pk):
             return redirect("manage-people")
         return redirect("manage-person", person.pk)
     participations = person.participations().prefetch_related("sets__items")
+    if not request.user.is_superuser:
+        # Staff only see what happens in their own organizations.
+        participations = participations.filter(service__location__organization__in=shared_ids)
     taken = {g.service_id for g in participations}
+    events = []
+    for org in shared_orgs:
+        events += [e for e in upcoming_events(org) if e.pk not in taken]
+    uploads = MediaAsset.objects.filter(uploaded_by=person)
+    if not request.user.is_superuser:
+        uploads = uploads.filter(Q(organization__in=shared_ids) | Q(organization__isnull=True))
+    all_orgs = list(person.organizations.all())
     return render(
         request,
         "guestmedia/manage/person.html",
@@ -383,12 +471,18 @@ def person_detail(request, pk):
             "form": PersonForm(instance=person),
             "link": person.link_for(request),
             "participations": participations,
-            "events": [e for e in upcoming_events(person.organization) if e.pk not in taken],
-            "uploads": MediaAsset.objects.filter(uploaded_by=person)[:60],
+            "events": events,
+            "many_orgs": len(shared_orgs) > 1,
+            "uploads": uploads[:60],
             "devices": person.devices.all(),
-            "upload_events": [g.service for g in person.upcoming_participations()],
+            "upload_events": [g.service for g in person.upcoming_participations() if g.service.location and g.service.location.organization_id in shared_ids],
             "max_upload_mb": vitrine_config.max_upload_mb(),
             "today": timezone.localdate(),
+            "shared_orgs": shared_orgs,
+            "other_org_count": len(all_orgs) - len(shared_orgs),
+            "all_org_count": len(all_orgs),
+            "org_choices": Organization.objects.all() if request.user.is_superuser else [],
+            "person_org_ids": {o.pk for o in all_orgs},
         },
     )
 
@@ -521,7 +615,7 @@ def library(request):
             "show_trash": show_trash,
             "filters": request.GET,
             "trash_days": settings.VITRINE_TRASH_DAYS,
-            "upload_people": Person.objects.filter(organization=org).order_by("name"),
+            "upload_people": Person.objects.filter(organizations=org).order_by("name"),
             "upload_events": upcoming_events(org),
             "set_targets": Guest.objects.filter(service__in=upcoming_events(org)).select_related("service__location", "person")
             .order_by("service__starts_on", "service__name", "person__name"),

@@ -3,7 +3,9 @@
 A person's link alone is not enough: the first time a phone or computer opens
 it, the person types their PIN. That device then gets a cookie and is
 remembered until someone signs it out (on the person's page in /manage/).
-Staff signed in to /manage/ for the person's organization skip the PIN.
+Staff signed in to /manage/ for one of the person's organizations skip the PIN.
+Someone with an account (email + password) can also unlock a device with their password,
+or sign in at /me/ without the link.
 """
 import hashlib
 import re
@@ -34,7 +36,7 @@ def staff_can_open(request, person):
     user = getattr(request, "user", None)
     if not (user and user.is_authenticated and user.is_staff):
         return False
-    return user.is_superuser or person.organization.staff.filter(pk=user.pk).exists()
+    return user.is_superuser or person.organizations.filter(staff=user).exists()
 
 
 def device_for(request, person):
@@ -91,8 +93,9 @@ def check_pin(request, person, pin):
     if person.is_locked:
         minutes = max(1, int((person.locked_until - timezone.now()).total_seconds() // 60) + 1)
         return False, f"Too many wrong PINs. Try again in {minutes} minute{'s' if minutes != 1 else ''}, or ask the production team."
-    pin = re.sub(r"\D", "", pin or "")
-    if pin and person.check_pin_value(pin):
+    raw = (pin or "").strip()
+    pin = re.sub(r"\D", "", raw)
+    if (pin and person.check_pin_value(pin)) or (person.has_account and person.check_password(raw)):
         if person.failed_pins:
             person.failed_pins = 0
             person.locked_until = None
@@ -106,6 +109,8 @@ def check_pin(request, person, pin):
         person.save(update_fields=["failed_pins", "locked_until"])
         return False, f"Too many wrong PINs. The link is locked for {person.LOCK_MINUTES} minutes."
     person.save(update_fields=["failed_pins"])
+    if person.has_account:
+        return False, f"That PIN or password isn't right. {left} tr{'ies' if left != 1 else 'y'} left."
     return False, f"That PIN isn't right. {left} tr{'ies' if left != 1 else 'y'} left."
 
 
@@ -125,6 +130,35 @@ def choose_pin(request, person, pin, again):
     person.choose_pin(pin, describe_device(request))
     person.save(update_fields=["pin", "pin_hash", "pin_set_at", "pin_set_from", "failed_pins", "locked_until"])
     return True, ""
+
+
+def sign_in(request, email, password):
+    """/me/: an account's email and password. Returns (person or None, message)."""
+    from .models import Person
+
+    person = Person.objects.filter(email=(email or "").strip().lower()).exclude(password="").first()
+    if person is None:
+        # Same answer as a wrong password, and the same work, so emails can't be probed.
+        from django.contrib.auth.hashers import make_password
+
+        make_password(password or "x")
+        return None, "That email or password isn't right."
+    if person.is_expired:
+        return None, "This account has expired. Ask the production team."
+    if person.is_locked:
+        return None, "Too many wrong tries. Try again in a few minutes, or ask the production team."
+    if person.check_password(password or ""):
+        if person.failed_pins:
+            person.failed_pins = 0
+            person.locked_until = None
+            person.save(update_fields=["failed_pins", "locked_until"])
+        return person, ""
+    person.failed_pins += 1
+    if person.failed_pins >= person.MAX_PIN_TRIES:
+        person.locked_until = timezone.now() + timedelta(minutes=person.LOCK_MINUTES)
+        person.failed_pins = 0
+    person.save(update_fields=["failed_pins", "locked_until"])
+    return None, "That email or password isn't right."
 
 
 def remember_device(request, response, person):

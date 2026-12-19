@@ -16,12 +16,21 @@
     {% if choosing %}
       <p>{% t "Choose a PIN of {min} to {max} digits to protect your link. This phone will remember it; on another phone you'll type it once." min=min_len max=max_len %}</p>
     {% else %}
+      {% if person.has_account %}
+      <p>{% t "Enter your PIN or your account password. This phone will remember it, so you only do this once." %}</p>
+      {% else %}
       <p>{% t "Enter the PIN you received from the production team (or the one you chose). This phone will remember it, so you only do this once." %}</p>
+      {% endif %}
     {% endif %}
     {% if error %}<p class="pin-error" role="alert">{{ error }}</p>{% endif %}
     <label for="pin" class="sr-only">{% if choosing %}{% t "New PIN" %}{% else %}{% t "PIN" %}{% endif %}</label>
+    {% if person.has_account and not choosing %}
+    <input id="pin" name="pin" type="password" maxlength="128" autocomplete="current-password"
+           placeholder="{% t "PIN or password" %}" aria-label="{% t "PIN or password" %}" {% if locked %}disabled{% else %}autofocus{% endif %} required>
+    {% else %}
     <input id="pin" name="pin" inputmode="numeric" pattern="[0-9 ]*" maxlength="12" autocomplete="{% if choosing %}new-password{% else %}one-time-code{% endif %}"
            placeholder="{% if choosing %}{% t "New PIN" %}{% else %}{% t "PIN" %}{% endif %}" {% if locked %}disabled{% else %}autofocus{% endif %} required>
+    {% endif %}
     {% if choosing %}
       <label for="pin2" class="sr-only">{% t "Same PIN again" %}</label>
       <input id="pin2" name="pin2" class="pin-again" inputmode="numeric" pattern="[0-9 ]*" maxlength="12" autocomplete="new-password" placeholder="{% t "Same PIN again" %}" required>

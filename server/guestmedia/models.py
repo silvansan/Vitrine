@@ -1,8 +1,10 @@
 """Data model.
 
 Organization → Locations (one agent = one vMix PC each) → Events.
-People belong to an organization and roam: one permanent link, used at any
-event of any location. Being in an event (Guest) gives the person a set there.
+People (guests) are accounts that can belong to several organizations and roam:
+one permanent link, used at any event of any location of any of their
+organizations. Their own uploads go with them. Being in an event (Guest) gives
+the person a set there.
 
 Files live once in the library (MediaAsset). A set (MediaSet) is an ordered
 list that points at library files, so the same file can be in several sets
@@ -102,10 +104,26 @@ class Location(models.Model):
 
 
 class Person(models.Model):
-    """Someone who brings media. Roams between events with one permanent link."""
+    """Someone who brings media (a guest). Roams between events, locations and organizations
+    with one permanent link; their own uploads go with them.
 
-    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="people")
+    `organizations` are the organizations they belong to (each one's staff can add them to its
+    events). `organization` is their home: the first one, kept for things that need a single
+    organization (e.g. alerts outside any event). It is always one of `organizations`.
+    """
+
+    organization = models.ForeignKey(
+        Organization, null=True, blank=True, on_delete=models.SET_NULL, related_name="home_people",
+        help_text="Home organization (always one of their organizations).",
+    )
+    organizations = models.ManyToManyField(
+        Organization, blank=True, related_name="people", help_text="Organizations this person belongs to."
+    )
     name = models.CharField(max_length=120)
+    # Optional account: with an email and a password they can sign in at /me/ on any device,
+    # without their link. The password also unlocks their link on a new device, like the PIN.
+    email = models.EmailField(null=True, blank=True, unique=True)
+    password = models.CharField(max_length=128, blank=True, default="")
     token = models.CharField(max_length=64, unique=True, default=new_guest_token)
     can_upload = models.BooleanField(default=True)
     can_browse = models.BooleanField(default=True, help_text="May pick files from the shared library.")
@@ -134,6 +152,65 @@ class Person(models.Model):
     class Meta:
         ordering = ["name"]
         verbose_name_plural = "people"
+
+    def save(self, *args, **kwargs):
+        if self.email:
+            self.email = self.email.strip().lower()
+        else:
+            self.email = None
+        super().save(*args, **kwargs)
+        if self.organization_id:
+            self.organizations.add(self.organization_id)
+
+    # --- organizations -------------------------------------------------------------------
+
+    def org_ids(self):
+        if not hasattr(self, "_org_ids"):
+            self._org_ids = set(self.organizations.values_list("pk", flat=True))
+        return self._org_ids
+
+    def belongs_to(self, organization):
+        return organization is not None and organization.pk in self.org_ids()
+
+    def join(self, organization):
+        """Add them to an organization (their home too if they have none)."""
+        self.organizations.add(organization)
+        self.__dict__.pop("_org_ids", None)
+        if self.organization_id is None:
+            self.organization = organization
+            Person.objects.filter(pk=self.pk).update(organization=organization)
+
+    def leave(self, organization):
+        """Take them out of an organization. Past events there stay as history; upcoming ones are
+        dropped. Their files stay theirs. Returns how many upcoming events were dropped."""
+        yesterday = timezone.localdate() - timedelta(days=1)
+        upcoming = self.guests.filter(service__location__organization=organization).filter(
+            models.Q(service__ends_on__isnull=True) | models.Q(service__ends_on__gte=yesterday)
+        )
+        dropped = upcoming.count()
+        upcoming.delete()
+        self.organizations.remove(organization)
+        self.__dict__.pop("_org_ids", None)
+        if self.organization_id == organization.pk:
+            self.organization = self.organizations.order_by("pk").first()
+            Person.objects.filter(pk=self.pk).update(organization=self.organization)
+        return dropped
+
+    # --- account -------------------------------------------------------------------------
+
+    @property
+    def has_account(self):
+        return bool(self.email and self.password)
+
+    def set_password(self, raw):
+        from django.contrib.auth.hashers import make_password
+
+        self.password = make_password(raw) if raw else ""
+
+    def check_password(self, raw):
+        from django.contrib.auth.hashers import check_password
+
+        return bool(self.password and raw) and check_password(raw, self.password)
 
     @property
     def has_pin(self):
@@ -504,9 +581,15 @@ class MediaAsset(models.Model):
     def owner_slug(self):
         return slugify(self.owner_name)[:60] or "guest"
 
-    def visible_to(self, person):
-        """May this person see and pick this file? (A Guest works too: its person is used.)"""
-        person = getattr(person, "person", person)
+    def visible_to(self, who):
+        """May this person see and pick this file?
+
+        Their own uploads go with them everywhere. Other files come from a library: with a Guest
+        (a person in one event), the library of that event's organization; with a Person, the
+        libraries of all their organizations.
+        """
+        guest = who if isinstance(who, Guest) else None
+        person = getattr(who, "person", who)
         if self.deleted_at is not None or self.status == self.STATUS_FAILED:
             return False
         if self.uploaded_by_id == person.id:
@@ -515,7 +598,11 @@ class MediaAsset(models.Model):
             return False
         if not (self.approval == self.APPROVAL_APPROVED and not self.private and self.status == self.STATUS_READY):
             return False
-        return self.organization_id is None or self.organization_id == person.organization_id or self.is_shared_with(person.organization)
+        if self.organization_id is None:
+            return True
+        event_org = guest.service.organization if guest is not None else None
+        orgs = [event_org] if event_org is not None else list(person.organizations.all())
+        return any(self.organization_id == org.pk or self.is_shared_with(org) for org in orgs)
 
     def is_shared_with(self, organization):
         owner = self.organization
