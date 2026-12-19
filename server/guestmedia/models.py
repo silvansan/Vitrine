@@ -858,6 +858,7 @@ class TelegramMessage(models.Model):
 
     KIND_UPLOAD = "upload"  # object_id: MediaAsset
     KIND_CONTROL = "control"  # object_id: MediaSet
+    KIND_JOIN = "join"  # object_id: JoinRequest
 
     kind = models.CharField(max_length=10)
     object_id = models.PositiveIntegerField()
@@ -870,3 +871,48 @@ class TelegramMessage(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["kind", "object_id", "resolved"])]
+
+
+class JoinRequest(models.Model):
+    """A staff account that isn't in any organization asks to join one. A superuser answers it
+    on the Team page or with the Approve / Deny buttons in Telegram."""
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    DENIED = "denied"
+    STATUSES = [(PENDING, "Waiting"), (APPROVED, "Approved"), (DENIED, "Denied")]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="join_requests")
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="join_requests")
+    note = models.CharField(max_length=300, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default=PENDING)
+    decided_by = models.CharField(max_length=150, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created"]
+
+    def __str__(self):
+        return f"{self.user} → {self.organization} ({self.status})"
+
+    def decide(self, approve, who):
+        """Approve (adds them to the organization's staff) or deny. False if it was already answered."""
+        from django.db import transaction
+        from django.utils import timezone
+
+        with transaction.atomic():
+            fresh = JoinRequest.objects.select_for_update().get(pk=self.pk)
+            if fresh.status != self.PENDING:
+                self.status, self.decided_by, self.decided_at = fresh.status, fresh.decided_by, fresh.decided_at
+                return False
+            self.status = self.APPROVED if approve else self.DENIED
+            self.decided_by = (who or "")[:150]
+            self.decided_at = timezone.now()
+            self.save(update_fields=["status", "decided_by", "decided_at"])
+            if approve:
+                self.organization.staff.add(self.user)
+        return True
+
+    def outcome(self):
+        return f"✅ Approved by {self.decided_by}" if self.status == self.APPROVED else f"❌ Denied by {self.decided_by}"

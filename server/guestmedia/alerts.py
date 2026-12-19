@@ -157,3 +157,53 @@ def first_upload(asset):
         f"{person.name} just uploaded for the first time{event}: {asset.original_name}.\n"
         f"Their files: {manage_url(f'/manage/people/{person.pk}/')}",
     )
+
+
+# ---------- someone asks to join an organization (goes to superusers) ----------
+
+def superuser_orgs():
+    """Organizations with an active superuser on their staff: their chats reach a superuser."""
+    from .models import Organization
+
+    return Organization.objects.filter(staff__is_superuser=True, staff__is_active=True).distinct()
+
+
+def superuser_chats():
+    return {str(c) for c in superuser_orgs().exclude(notify_telegram_chat="").values_list("notify_telegram_chat", flat=True)}
+
+
+def join_requested(join):
+    """In the superusers' Telegram chats with Approve / Deny buttons; by email when no chat got it."""
+    from django.contrib.auth import get_user_model
+
+    user = join.user
+    who = user.get_full_name() or user.get_username()
+    subject = f"{who} asks to join {join.organization.name}"
+    lines = [f"Account: {user.get_username()}" + (f" ({user.email})" if user.email else "")]
+    if join.note:
+        lines.append(f"Note: {join.note}")
+    text = "\n".join(lines)
+    sent = False
+    if config.telegram_token():
+        from . import telegram
+
+        for chat in sorted(superuser_chats()):
+            try:
+                telegram.send_join_request(chat, join, f"🙋 {subject}\n{text}")
+                sent = True
+            except Exception:
+                log.exception("telegram join request to %s failed", chat)
+    if sent or not config.email_config():
+        return sent
+    recipients = set(get_user_model().objects.filter(is_superuser=True, is_active=True).exclude(email="")
+                     .values_list("email", flat=True))
+    for org in superuser_orgs():
+        recipients.update(emails_of(org))
+    if recipients:
+        try:
+            send_email(sorted(recipients), f"[Vitrine] {subject}",
+                       f"{text}\n\nApprove or deny it on the Team page: {manage_url('/manage/team/')}")
+            sent = True
+        except Exception:
+            log.exception("email join request failed")
+    return sent

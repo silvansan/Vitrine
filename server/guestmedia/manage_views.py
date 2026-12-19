@@ -21,6 +21,7 @@ from .files import serve_field
 from .models import (
     Agent,
     Guest,
+    JoinRequest,
     Location,
     Marker,
     MediaAsset,
@@ -183,6 +184,7 @@ def dashboard(request):
             "backup_warning": request.user.is_superuser and (not backup.enabled() or backup.is_stale()),
             "disk_warning": _low_disks() if request.user.is_superuser else [],
             "backup_enabled": backup.enabled(),
+            "join_pending": JoinRequest.objects.filter(status=JoinRequest.PENDING).count() if request.user.is_superuser else 0,
             "events": events,
             "unplaced": unplaced,
             "form": form,

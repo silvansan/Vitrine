@@ -1,0 +1,45 @@
+{% extends "guestmedia/manage/base.html" %}
+{% block title %}Join an organization{% endblock %}
+{% block content %}
+<h1>Join an organization</h1>
+<p class="muted">You're signed in as {{ user.get_username }}, but your account isn't in an organization yet. Ask to join one: an admin gets your request and can approve it right away.</p>
+
+{% if join_requests %}
+<section class="card">
+  <h2>Your requests</h2>
+  <table class="table">
+    <tbody>
+    {% for r in join_requests %}
+      <tr>
+        <td>{{ r.organization.name }}</td>
+        <td>{% if r.status == "pending" %}<span class="pill warn">Waiting</span>{% elif r.status == "approved" %}<span class="pill ok">Approved</span>{% else %}<span class="pill">Denied</span>{% endif %}
+          <span class="muted">{{ r.created|date:"d M Y H:i" }}</span></td>
+        <td>{% if r.status == "pending" %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ r.pk }}"><button class="btn small" name="action" value="cancel">Withdraw</button></form>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p><a class="btn small" href="{% url 'manage-join' %}">Check again</a></p>
+</section>
+{% endif %}
+
+{% if organizations %}
+<section class="card">
+  <h2>Ask to join</h2>
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-grid">
+      <label>Organization
+        <select name="organization" required>
+          {% for o in organizations %}<option value="{{ o.pk }}">{{ o.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Note for the admin (optional) <input name="note" maxlength="300" placeholder="Who you are, what you'll help with"></label>
+    </div>
+    <button class="btn primary" type="submit" name="action" value="request">Send request</button>
+  </form>
+</section>
+{% elif not join_requests %}
+<p class="muted">There are no organizations yet. Ask an admin to create one and add you.</p>
+{% endif %}
+{% endblock %}

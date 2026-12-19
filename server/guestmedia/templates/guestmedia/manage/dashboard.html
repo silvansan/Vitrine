@@ -3,6 +3,7 @@
 {% block content %}
 <div class="row-head">
   <h1>Events</h1>
+  {% if join_pending %}<a class="pill warn" href="{% url 'manage-team' %}#join-requests">{{ join_pending }} asking to join</a>{% endif %}
   {% if pending %}<a class="pill warn" href="{% url 'manage-library' %}?approval=pending">{{ pending }} waiting for approval</a>{% endif %}
 </div>
 
