@@ -68,6 +68,7 @@
 
 <section class="card">
   <h2>Account</h2>
+  {% if person.telegram_chat %}<p><span class="dot on"></span> Telegram connected: <strong>{{ person.telegram_name|default:"their chat" }}</strong>. They get sign-in links there if they forget their password or PIN, and a message when you add them to an event.</p>{% endif %}
   {% if person.has_account %}
   <p>Signs in as <strong>{{ person.email }}</strong> at <code>/me/</code> on any device, or with their link. The password also unlocks a new device instead of the PIN.</p>
   <form method="post" class="inline" onsubmit="return confirm('Clear the password and sign out every device? They can choose a new one after opening their link.')">{% csrf_token %}<input type="hidden" name="action" value="clear_password"><button class="btn small" type="submit">Reset password</button></form>

@@ -207,3 +207,52 @@ def join_requested(join):
         except Exception:
             log.exception("email join request failed")
     return sent
+
+
+# ---------- a guest presses Report on their page (goes to superusers) ----------
+
+def superuser_emails():
+    from django.contrib.auth import get_user_model
+
+    recipients = set(get_user_model().objects.filter(is_superuser=True, is_active=True).exclude(email="")
+                     .values_list("email", flat=True))
+    for org in superuser_orgs():
+        recipients.update(emails_of(org))
+    return sorted(recipients)
+
+
+def guest_reported(report):
+    """To the superusers' Telegram chats, and by email (always, when email is set up, so it is kept)."""
+    person = report.person
+    subject = f"Report from {report.person_name}"
+    lines = []
+    if person is not None:
+        orgs = ", ".join(o.name for o in person.organizations.all()) or "no organization"
+        lines.append(f"Guest: {person.name} ({orgs})")
+        contact = [c for c in (person.email, f"Telegram {person.telegram_name}" if person.telegram_chat else "") if c]
+        if contact:
+            lines.append("Contact: " + ", ".join(contact))
+    if report.event_id:
+        lines.append(f"Event: {report.event.name}")
+    lines.append("")
+    lines.append(report.text)
+    if person is not None:
+        lines.append("")
+        lines.append(f"Their page in the backend: {manage_url(f'/manage/people/{person.pk}/')}")
+    text = "\n".join(lines)
+    sent = False
+    if config.telegram_token():
+        for chat in sorted(superuser_chats()):
+            try:
+                send_telegram(chat, f"📣 {subject}\n{text}")
+                sent = True
+            except Exception:
+                log.exception("telegram report to %s failed", chat)
+    recipients = superuser_emails()
+    if config.email_config() and recipients:
+        try:
+            send_email(recipients, f"[Vitrine] {subject}", text)
+            sent = True
+        except Exception:
+            log.exception("email report failed")
+    return sent

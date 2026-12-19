@@ -24,7 +24,7 @@
     <p>{% t "With an account you can sign in on any phone or computer at {url}, without your link. Your files, sets and link stay the same, in every organization you take part in." url="/me/" %}</p>
     {% if error %}<p class="pin-error" role="alert">{{ error }}</p>{% endif %}
     <input name="email" type="email" class="pin-again" maxlength="254" autocomplete="email" placeholder="{% t "Email" %}" aria-label="{% t "Email" %}" value="{{ person.email|default:'' }}" required{% if not person.email %} autofocus{% endif %}>
-    {% if person.has_account %}
+    {% if person.has_account and not resetting %}
     <input name="current" type="password" class="pin-again" maxlength="128" autocomplete="current-password" placeholder="{% t "Current password" %}" aria-label="{% t "Current password" %}">
     <p class="pin-help">{% t "Leave the new password empty to keep your current one." %}</p>
     {% endif %}
@@ -33,6 +33,37 @@
     <button type="submit" class="primary pin-go">{% t "Save" %}</button>
     <p class="pin-help"><a href="{% url 'guest-page' person.token %}">{% t "Cancel" %}</a></p>
   </form>
+  {% endif %}
+  {% if tg.ready %}
+  <div class="pin-card tg-card" id="tg" {% if tg.link %}data-check="{% url 'guest-telegram-check' person.token %}"{% endif %}>
+    <h2>Telegram</h2>
+    {% if person.telegram_chat %}
+      <p>{% t "Connected: {name}. If you forget your password or PIN, we send you a sign-in link there, and we tell you when you're added to an event." name=person.telegram_name %}</p>
+      <form method="post">{% csrf_token %}<button class="pin-go secondary" name="action" value="telegram_disconnect">{% t "Disconnect Telegram" %}</button></form>
+    {% elif tg.link %}
+      <p>{% t "Open the bot and press Start. This page notices it by itself." %}</p>
+      <a class="primary pin-go pin-link" href="{{ tg.link }}" target="_blank" rel="noopener">{% t "Open @{bot} in Telegram" bot=tg.bot %}</a>
+      <p class="pin-help" id="tg-status" role="status">{% t "Waiting for Telegram… (the link works for 15 minutes)" %}</p>
+      <form method="post">{% csrf_token %}<button class="linkish" name="action" value="telegram_cancel">{% t "Cancel" %}</button></form>
+    {% else %}
+      <p>{% t "Optional: connect your Telegram to get a sign-in link if you forget your password or PIN, and a message when you're added to an event." %}</p>
+      <form method="post">{% csrf_token %}<button class="pin-go secondary" name="action" value="telegram_connect">{% t "Connect Telegram" %}</button></form>
+    {% endif %}
+  </div>
+  {% if tg.link %}
+  <script>
+  (function () {
+    var box = document.getElementById("tg"), url = box.dataset.check, tries = 0;
+    function check() {
+      fetch(url, {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (d) {
+        if (d.status === "linked" || d.status === "expired" || d.status === "none") { location.reload(); return; }
+        if (++tries < 300) setTimeout(check, 3000);
+      }).catch(function () { setTimeout(check, 5000); });
+    }
+    setTimeout(check, 3000);
+  })();
+  </script>
+  {% endif %}
   {% endif %}
 </div>
 </body>

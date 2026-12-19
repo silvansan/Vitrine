@@ -36,6 +36,20 @@ The tablets show the location's name and the event they are on (e.g. *Vitrine ·
 
 On their page a person can choose **Create an account**: an email and a password (at least 8 characters). Then they can sign in at **`/me/`** on any phone or computer without their link, and the password also unlocks their link on a new device instead of the PIN. Their link keeps working either way. Staff can set or correct the email on the person's page; if they forget the password, **Reset password** on their page clears it and signs out every device, and they choose a new one after opening their link with their PIN.
 
+### Telegram for guests
+
+On **My account** a guest can also **Connect Telegram** (optional): they open the server's bot and press *Start*, in their own private chat (groups are refused). Then:
+
+- **Forgot the password?** `/me/` → *Forgot your password?* → their email: the bot sends a sign-in link that works once, for 30 minutes. It signs that device in and lets them choose a new password without the old one.
+- **Forgot the PIN?** The PIN screen shows *Get a sign-in link on Telegram*, same kind of link.
+- They get a message when staff add them to an event, with their link.
+
+The person's page in `/manage/` shows whether Telegram is connected. Without Telegram, staff still reset passwords and PINs as before. It uses the same bot as the staff alerts (**Settings**).
+
+### Report a problem
+
+A guest's page has **Report a problem**: a short message to the super-admins, with the guest's name, organizations, event and contact. It goes to the Telegram chats of organizations that have a super-admin on their staff and by email to super-admins, and it is listed under **Team → Reports from guests** until someone presses *Handled*. At most 5 reports per guest per hour.
+
 The agent of a location receives its active events that are on, ended yesterday, or start within the next two weeks (`VITRINE_PRESYNC_DAYS`), and downloads their files **before the day**. Events that are on today come first, so the tablets open on them. The "ready for tomorrow?" alert runs the day before an event starts. Add someone to next month's event in Geneva and their files are on the Geneva vMix PC as soon as that event is within the window.
 
 ## Links are protected by a PIN

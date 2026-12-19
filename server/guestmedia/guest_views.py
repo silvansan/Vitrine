@@ -194,7 +194,24 @@ def account(request, token):
     lang = i18n.language_for(request, person)
     error = ""
     done = False
-    if request.method == "POST":
+    tg_key = f"vitrine_ptg_{person.pk}"
+    reset_key = f"vitrine_reset_{person.pk}"
+    action = request.POST.get("action", "") if request.method == "POST" else ""
+    if action == "telegram_connect":
+        from . import telegram
+
+        try:
+            telegram.bot_info()
+            request.session[tg_key] = telegram.new_person_link_code(person)
+        except telegram.TelegramError:
+            error = "Telegram isn't available right now. Try again later."
+    elif action == "telegram_cancel":
+        request.session.pop(tg_key, None)
+    elif action == "telegram_disconnect":
+        person.telegram_chat = ""
+        person.telegram_name = ""
+        person.save(update_fields=["telegram_chat", "telegram_name"])
+    elif request.method == "POST":
         email = request.POST.get("email", "").strip().lower()
         password = request.POST.get("password", "")
         try:
@@ -202,7 +219,7 @@ def account(request, token):
         except ValidationError:
             error = "Enter a valid email address."
         if not error and person.has_account and not pins.staff_can_open(request, person) \
-                and not person.check_password(request.POST.get("current", "")):
+                and not request.session.get(reset_key) and not person.check_password(request.POST.get("current", "")):
             error = "Your current password isn't right."
         if not error and Person.objects.filter(email=email).exclude(pk=person.pk).exists():
             error = "That email is already used by another account."
@@ -219,11 +236,171 @@ def account(request, token):
             if password:
                 person.set_password(password)
             person.save(update_fields=["email", "password"])
+            request.session.pop(reset_key, None)
             done = True
+    tg = {}
+    code = request.session.get(tg_key)
+    if vitrine_config.telegram_token():
+        from . import telegram
+
+        try:
+            bot = telegram.bot_info()
+            tg = {"ready": True, "bot": bot["username"]}
+            if code:
+                tg["link"] = f"https://t.me/{bot['username']}?start={code}"
+        except telegram.TelegramError:
+            tg = {}
     return render(
         request,
         "guestmedia/guest_account.html",
-        {"person": person, "error": i18n.message(lang, error), "done": done, **lang_context(request, person)},
+        {"person": person, "error": i18n.message(lang, error), "done": done, "tg": tg,
+         "resetting": bool(request.session.get(reset_key)), **lang_context(request, person)},
+    )
+
+
+@require_GET
+def telegram_check(request, token):
+    """Polled by the account page while the Telegram link is open."""
+    from . import telegram
+
+    person = load_person(token, request)
+    code = request.session.get(f"vitrine_ptg_{person.pk}")
+    if not code:
+        return JsonResponse({"status": "linked" if person.telegram_chat else "none"})
+    try:
+        result = telegram.link_status(code)
+    except telegram.TelegramError:
+        return JsonResponse({"status": "waiting"})
+    if not result:
+        return JsonResponse({"status": "waiting"})
+    request.session.pop(f"vitrine_ptg_{person.pk}", None)
+    return JsonResponse({"status": "expired" if result.get("expired") else "linked"})
+
+
+# ---------- forgot password or PIN: a one-time sign-in link in their Telegram chat ----------
+
+SIGN_IN_LINK_MINUTES = 30
+
+
+def send_sign_in_link(request, person):
+    """Send a one-time link to the person's Telegram chat (if they connected one). Returns True if sent."""
+    import secrets as _secrets
+
+    from django.core import signing
+    from django.core.cache import cache
+
+    from . import telegram
+
+    if not person.telegram_chat or person.is_expired:
+        return False
+    if not cache.add(f"vitrine:signin-link:{person.pk}", 1, 60):
+        return True  # one a minute is plenty; act as if sent
+    nonce = _secrets.token_urlsafe(12)
+    cache.set(f"vitrine:signin-nonce:{nonce}", person.pk, SIGN_IN_LINK_MINUTES * 60)
+    raw = signing.dumps({"p": person.pk, "n": nonce}, salt="vitrine-signin")
+    base = settings.VITRINE_PUBLIC_URL or f"{request.scheme}://{request.get_host()}"
+    what = "reset your password" if person.has_account else "open your set on a new device"
+    return telegram.send_to_person(
+        person,
+        f"🔑 Someone (hopefully you) asked to {what}. This link works once, for {SIGN_IN_LINK_MINUTES} minutes:\n"
+        f"{base}/me/t/{raw}\n\nDidn't ask? Ignore this message.",
+    )
+
+
+def _neutral_sent_page(request, lang, person=None):
+    return render(request, "guestmedia/guest_forgot.html", {"sent": True, "lang": lang, "person": person})
+
+
+@require_http_methods(["GET", "POST"])
+def forgot(request):
+    """/me/forgot: their account email; the sign-in link goes to their Telegram chat."""
+    lang = i18n.language_for(request, None)
+    if request.method == "POST":
+        email = request.POST.get("email", "").strip().lower()
+        person = Person.objects.filter(email=email).first() if email else None
+        if person is not None:
+            send_sign_in_link(request, person)
+        return _neutral_sent_page(request, lang)  # same answer either way: emails can't be probed
+    return render(request, "guestmedia/guest_forgot.html", {"lang": lang})
+
+
+@require_POST
+def forgot_pin(request, token):
+    """From the PIN screen: send a sign-in link to the person's Telegram chat."""
+    person = load_person(token)
+    send_sign_in_link(request, person)
+    return _neutral_sent_page(request, i18n.language_for(request, person), person)
+
+
+@require_http_methods(["GET", "POST"])
+def sign_in_link(request, raw):
+    """/me/t/<signed>: the link from Telegram. GET asks to confirm (link previews mustn't use it up)."""
+    from django.core import signing
+    from django.core.cache import cache
+
+    lang = i18n.language_for(request, None)
+    try:
+        data = signing.loads(raw, salt="vitrine-signin", max_age=SIGN_IN_LINK_MINUTES * 60)
+    except signing.BadSignature:
+        data = None
+    person = None
+    if data and cache.get(f"vitrine:signin-nonce:{data.get('n')}") == data.get("p"):
+        person = Person.objects.filter(pk=data.get("p")).first()
+    if person is None or person.is_expired:
+        return render(request, "guestmedia/guest_forgot.html", {"expired": True, "lang": lang}, status=410)
+    lang = i18n.language_for(request, person)
+    if request.method == "POST":
+        cache.delete(f"vitrine:signin-nonce:{data['n']}")
+        if person.has_account:
+            request.session[f"vitrine_reset_{person.pk}"] = True
+            target = f"/g/{person.token}/account"
+        else:
+            target = f"/g/{person.token}/"
+        person.failed_pins = 0
+        person.locked_until = None
+        person.save(update_fields=["failed_pins", "locked_until"])
+        return pins.remember_device(request, HttpResponseRedirect(target), person)
+    return render(request, "guestmedia/guest_forgot.html", {"confirm": True, "person": person, "lang": lang})
+
+
+# ---------- Report: a message to the super-admins ----------
+
+@require_http_methods(["GET", "POST"])
+def report(request, token):
+    from django.core.cache import cache
+
+    from . import alerts
+    from .models import GuestReport
+
+    person, guest = load_guest(request, token, required=False)
+    lc = lang_context(request, person)
+    error = ""
+    sent = False
+    text = ""
+    if request.method == "POST":
+        text = request.POST.get("text", "").strip()[:4000]
+        if len(text) < 3:
+            error = "Write a few words first."
+        elif cache.get(f"vitrine:reports:{person.pk}", 0) >= 5:
+            error = "You've sent several reports in the last hour. Please wait a little."
+        else:
+            report = GuestReport.objects.create(
+                person=person, person_name=person.name, event=guest.service if guest else None, text=text,
+                page=request.POST.get("page", "")[:300],
+            )
+            cache.add(f"vitrine:reports:{person.pk}", 0, 3600)
+            cache.incr(f"vitrine:reports:{person.pk}")
+            try:
+                alerts.guest_reported(report)
+            except Exception:  # the report is saved either way
+                import logging
+
+                logging.getLogger(__name__).exception("report alert failed")
+            sent = True
+    return render(
+        request,
+        "guestmedia/guest_report.html",
+        {"person": person, "guest": guest, "error": i18n.message(lc["lang"], error), "sent": sent, "text": text, **lc},
     )
 
 

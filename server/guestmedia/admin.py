@@ -9,6 +9,7 @@ from .models import (
     MediaAsset,
     MediaSet,
     Organization,
+    GuestReport,
     Person,
     PersonAlias,
     ScreenGrant,
@@ -101,3 +102,16 @@ class AgentAdmin(admin.ModelAdmin):
 @admin.register(ScreenGrant)
 class ScreenGrantAdmin(admin.ModelAdmin):
     list_display = ["name", "role", "agent", "created", "expires_at", "revoked"]
+
+
+@admin.register(GuestReport)
+class GuestReportAdmin(admin.ModelAdmin):
+    list_display = ["created", "person_name", "event", "short_text", "handled"]
+    list_filter = ["handled"]
+    list_editable = ["handled"]
+    search_fields = ["person_name", "text"]
+    raw_id_fields = ["person", "event"]
+
+    @admin.display(description="Message")
+    def short_text(self, obj):
+        return obj.text[:80]

@@ -25,6 +25,26 @@
 </section>
 {% endif %}
 
+{% if reports %}
+<section class="card highlight" id="reports">
+  <h2>Reports from guests</h2>
+  <p class="muted">Sent with <em>Report a problem</em> on a guest's page. They also arrive in your Telegram chats and by email when those are set up.</p>
+  <table class="table">
+    <thead><tr><th>From</th><th>Message</th><th>Sent</th><th></th></tr></thead>
+    <tbody>
+    {% for r in reports %}
+      <tr>
+        <td>{% if r.person %}<a href="{% url 'manage-person' r.person.pk %}">{{ r.person_name }}</a>{% else %}{{ r.person_name }}{% endif %}{% if r.event %}<br><span class="muted">{{ r.event.name }}</span>{% endif %}{% if r.person.email %}<br><span class="muted">{{ r.person.email }}</span>{% endif %}</td>
+        <td style="white-space:pre-wrap">{{ r.text }}</td>
+        <td>{{ r.created|date:"d M Y H:i" }}</td>
+        <td><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="id" value="{{ r.pk }}"><button class="btn small" name="action" value="report_handled">Handled</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
 <section class="card">
   <table class="table">
     <thead><tr><th>Account</th><th>Organizations</th><th>Last sign-in</th></tr></thead>

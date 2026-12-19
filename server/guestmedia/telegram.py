@@ -4,6 +4,9 @@ Linking: /manage/organization/ shows a link t.me/<bot>?start=<code> (private cha
 ?startgroup=<code> (a group). Opening it sends "/start <code>" to the bot. The server
 then reads the bot's updates (getUpdates, no webhook needed), finds the code, and saves
 that chat for the organization the code was made for. Codes live 15 minutes in the cache.
+
+Guests link their own private chat the same way from their page (new_person_link_code): the
+bot then sends them sign-in links when they forget their password or PIN, and short notices.
 """
 import json
 import re
@@ -98,12 +101,56 @@ def send(chat_id, text):
         return str(new_id)
 
 
-def new_link_code(org):
+def new_link_code(org, target=None):
+    """A /start code for an organization's chat (target: "p<id>" for a guest's own chat instead)."""
     code = secrets.token_urlsafe(9).replace("-", "x").replace("_", "y")
-    cache.set(_code_key(code), org.pk, CODE_TTL)
+    cache.set(_code_key(code), target or org.pk, CODE_TTL)
     pending = [c for c in (cache.get("vitrine:tg:pending") or []) if cache.get(_code_key(c))]
     cache.set("vitrine:tg:pending", (pending + [code])[-50:], CODE_TTL)
     return code
+
+
+def new_person_link_code(person):
+    return new_link_code(None, target=f"p{person.pk}")
+
+
+def _link_person(code, target, chat):
+    """A guest pressed Start in their private chat with the bot."""
+    from .models import Person
+
+    person = Person.objects.filter(pk=int(target[1:])).first() if target[1:].isdigit() else None
+    if person is None:
+        return None
+    if chat.get("type") != "private":
+        try:
+            send(chat["id"], "Connect Vitrine in your own private chat with the bot, not in a group.")
+        except TelegramError:
+            pass
+        return None
+    title = _chat_title(chat)
+    try:
+        send(chat["id"], f"✅ Hi {person.name}! Vitrine will send you messages here: sign-in links if you forget "
+                         "your password or PIN, and news about your events. Disconnect on your page any time.")
+    except TelegramError:
+        pass
+    person.telegram_chat = str(chat["id"])
+    person.telegram_name = title[:120]
+    person.save(update_fields=["telegram_chat", "telegram_name"])
+    return {"chat_id": person.telegram_chat, "title": title}
+
+
+def send_to_person(person, text):
+    """A message to a guest's own chat, if they connected one. Returns True when it was sent."""
+    if not (person.telegram_chat and config.telegram_token()):
+        return False
+    try:
+        send(person.telegram_chat, text)
+        return True
+    except TelegramError as exc:
+        import logging
+
+        logging.getLogger(__name__).warning("telegram message to person %s failed: %s", person.pk, exc)
+        return False
 
 
 def _code_key(code):
@@ -160,10 +207,17 @@ def _process_updates():
             continue
         code = match.group(1)
         org_id = cache.get(_code_key(code))
+        chat = message.get("chat") or {}
+        if isinstance(org_id, str) and org_id.startswith("p"):
+            done = _link_person(code, org_id, chat)
+            if done:
+                cache.delete(_code_key(code))
+                cache.set("vitrine:tg:done:" + code, done, CODE_TTL)
+                linked[code] = done
+            continue
         org = Organization.objects.filter(pk=org_id).first() if org_id else None
         if org is None:
             continue
-        chat = message.get("chat") or {}
         title = _chat_title(chat)
         try:
             chat_id = send(chat["id"], f"✅ Vitrine alerts for {org.name} will arrive in this chat.")
@@ -397,6 +451,15 @@ if shared_task:
         """resolve() from a web page, without making it wait for Telegram."""
         if config.telegram_token():
             resolve(kind, object_ids, outcome)
+
+    @shared_task
+    def tell_person(person_id, text):
+        """A short notice to a guest's own Telegram chat, without making a page wait."""
+        from .models import Person
+
+        person = Person.objects.filter(pk=person_id).first()
+        if person is not None:
+            send_to_person(person, text)
 
     @shared_task
     def poll_updates():

@@ -38,6 +38,11 @@
     <button type="submit" class="primary pin-go" {% if locked %}disabled{% endif %}>{% if choosing %}{% t "Save PIN and open my set" %}{% else %}{% t "Open my set" %}{% endif %}</button>
     <p class="pin-help">{% if choosing %}{% t "Keep it to yourself. If you forget it, the production team can reset it." %}{% else %}{% t "No PIN, or it doesn't work? Ask the person who sent you this link." %}{% endif %}</p>
   </form>
+  {% if person.telegram_chat and not choosing %}
+  <form method="post" action="{% url 'guest-forgot-pin' person.token %}" class="pin-forgot">
+    {% csrf_token %}<button type="submit" class="linkish">{% if person.has_account %}{% t "Forgot your PIN or password? Get a sign-in link on Telegram" %}{% else %}{% t "Forgot your PIN? Get a sign-in link on Telegram" %}{% endif %}</button>
+  </form>
+  {% endif %}
 </div>
 </body>
 </html>

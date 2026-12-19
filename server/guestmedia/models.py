@@ -124,6 +124,10 @@ class Person(models.Model):
     # without their link. The password also unlocks their link on a new device, like the PIN.
     email = models.EmailField(null=True, blank=True, unique=True)
     password = models.CharField(max_length=128, blank=True, default="")
+    # Optional: their own private chat with the Vitrine bot (they connect it on their page).
+    # Used for sign-in links when they forget their password or PIN, and to tell them things.
+    telegram_chat = models.CharField(max_length=64, blank=True, default="")
+    telegram_name = models.CharField(max_length=120, blank=True, default="")
     token = models.CharField(max_length=64, unique=True, default=new_guest_token)
     can_upload = models.BooleanField(default=True)
     can_browse = models.BooleanField(default=True, help_text="May pick files from the shared library.")
@@ -1003,3 +1007,21 @@ class JoinRequest(models.Model):
 
     def outcome(self):
         return f"✅ Approved by {self.decided_by}" if self.status == self.APPROVED else f"❌ Denied by {self.decided_by}"
+
+
+class GuestReport(models.Model):
+    """A message a guest sends to the super-admins with the Report button on their page."""
+
+    person = models.ForeignKey(Person, null=True, on_delete=models.SET_NULL, related_name="reports")
+    person_name = models.CharField(max_length=120)
+    event = models.ForeignKey("Service", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    text = models.TextField(max_length=4000)
+    page = models.CharField(max_length=300, blank=True, help_text="Where they were when they pressed Report.")
+    created = models.DateTimeField(auto_now_add=True)
+    handled = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created"]
+
+    def __str__(self):
+        return f"{self.person_name}: {self.text[:60]}"

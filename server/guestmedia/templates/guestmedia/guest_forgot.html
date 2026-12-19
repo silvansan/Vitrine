@@ -1,0 +1,39 @@
+{% load static guest_i18n %}<!doctype html>
+<html lang="{{ lang|default:'en' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>{% t "Forgot your password?" %} · Vitrine</title>
+<link rel="icon" href="{% static 'guestmedia/logo.svg' %}" type="image/svg+xml"><link rel="stylesheet" href="{% static 'guestmedia/guest.css' %}">
+</head>
+<body>
+<div class="app pin-app">
+  <div class="pin-card">
+    <div class="pin-mark"><img src="{% static 'guestmedia/logo.svg' %}" alt="" width="28" height="28">Vitrine</div>
+  {% if sent %}
+    <h1>{% t "Check Telegram" %}</h1>
+    <p>{% t "If this account has Telegram connected, a sign-in link is on its way. It works once, for 30 minutes." %}</p>
+    <p class="pin-help">{% t "No Telegram connected? Ask the production team to reset your password or PIN." %}</p>
+    {% if person %}<a class="primary pin-go pin-link" href="{% url 'guest-page' person.token %}">{% t "Back" %}</a>{% endif %}
+  {% elif expired %}
+    <h1>{% t "This link doesn't work any more" %}</h1>
+    <p>{% t "Sign-in links work once, for 30 minutes. Ask for a new one." %}</p>
+    <a class="primary pin-go pin-link" href="{% url 'guest-forgot' %}">{% t "Send a new link" %}</a>
+  {% elif confirm %}
+    <h1>{% t "Hi {name}" name=person.name %}</h1>
+    <p>{% if person.has_account %}{% t "Sign in on this device and choose a new password." %}{% else %}{% t "Sign in on this device and open your set." %}{% endif %}</p>
+    <form method="post">{% csrf_token %}<button type="submit" class="primary pin-go">{% t "Continue" %}</button></form>
+  {% else %}
+    <h1>{% t "Forgot your password?" %}</h1>
+    <p>{% t "Enter your account email. If you connected Telegram, we send you a sign-in link there." %}</p>
+    <form method="post">{% csrf_token %}
+      <input name="email" type="email" class="pin-again" maxlength="254" autocomplete="username" placeholder="{% t "Email" %}" aria-label="{% t "Email" %}" required autofocus>
+      <button type="submit" class="primary pin-go">{% t "Send me a sign-in link" %}</button>
+    </form>
+    <p class="pin-help">{% t "No Telegram connected? Ask the production team to reset your password or PIN." %}</p>
+  {% endif %}
+  </div>
+</div>
+</body>
+</html>
