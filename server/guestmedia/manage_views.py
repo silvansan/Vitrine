@@ -181,7 +181,7 @@ def dashboard(request):
         "guestmedia/manage/dashboard.html",
         {
             "backup_warning": request.user.is_superuser and (not backup.enabled() or backup.is_stale()),
-            "disk_warning": request.user.is_superuser and _low_disks(),
+            "disk_warning": _low_disks() if request.user.is_superuser else [],
             "backup_enabled": backup.enabled(),
             "events": events,
             "unplaced": unplaced,
