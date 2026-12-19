@@ -20,12 +20,22 @@
 </section>
 
 <section class="card">
+  <h2>Someone from another organization</h2>
+  <p class="muted">Guests can belong to several organizations. Add someone who already has a link elsewhere: they keep the same link, PIN, account and their own files, and you can add them to your events.</p>
+  <form method="post" class="inline-form">
+    {% csrf_token %}<input type="hidden" name="action" value="add_existing">
+    <label>Their email or link <input type="text" name="who" required placeholder="name@example.com or https://…/g/…" size="40"></label>
+    <button class="btn" type="submit">Add to this organization</button>
+  </form>
+</section>
+
+<section class="card">
   <table class="table">
     <thead><tr><th>Name</th><th>Upcoming events</th><th>Events</th><th>Uploads</th></tr></thead>
     <tbody>
     {% for p in people %}
       <tr>
-        <td><a href="{% url 'manage-person' p.pk %}">{{ p.name }}</a>{% if p.is_expired %} <span class="pill warn">Expired</span>{% endif %}</td>
+        <td><a href="{% url 'manage-person' p.pk %}">{{ p.name }}</a>{% if p.is_expired %} <span class="pill warn">Expired</span>{% endif %}{% if p.org_count > 1 %} <span class="pill" title="Also in other organizations">{{ p.org_count }} organizations</span>{% endif %}</td>
         <td><div class="chips">{% for e in p.upcoming %}<a class="chip" href="{% url 'manage-service' e.pk %}">{{ e.short_when }} · {{ e.location.name|default:"no location" }}</a>{% empty %}<span class="muted">—</span>{% endfor %}</div></td>
         <td>{{ p.event_count }}</td>
         <td>{{ p.upload_count }}</td>

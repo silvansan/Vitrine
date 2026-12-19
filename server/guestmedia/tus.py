@@ -192,7 +192,7 @@ def staff_collection(request):
     org = current_org(request)
     person = service = None
     if request.GET.get("person", "").isdigit():
-        person = Person.objects.filter(pk=request.GET["person"], organization=org).first()
+        person = Person.objects.filter(pk=request.GET["person"], organizations=org).first()
         if person is None:
             return tus_response(404)
     if request.GET.get("event", "").isdigit():
@@ -256,7 +256,7 @@ def finish_upload(upload):
         asset = MediaAsset.objects.create(
             owner_name=guest.person.name,
             uploaded_by=guest.person,
-            organization=guest.person.organization,
+            organization=guest.service.organization or guest.person.organization,
             service=guest.service,
             original_name=upload.filename,
             original_size=upload.length,

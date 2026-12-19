@@ -22,6 +22,19 @@ The tablets show the location's name and the event they are on (e.g. *Vitrine ·
 - A **location** is a venue or hall with one vMix PC (its agent): **Locations & tablets**.
 - An **event** happens at a location over a period: **From** and **Until**. One day (both the same, the default), several days (a 3-day conference is *one* event), only a start (runs until you stop it), or neither (an ongoing event, e.g. "Sunday services"). It used to be called "service" and had one date.
 - A **person** has **one permanent link** for every event. Their uploads, markers and library follow them to any location you add them to. Their link opens their next event; if they are in several, they switch at the top of the page.
+- A person can **belong to several organizations**, with the same link, PIN, account and their own files in each. See [People in several organizations](#people-in-several-organizations).
+
+## People in several organizations
+
+- **Add someone from another organization**: on **People**, enter their account email or paste their link and press *Add to this organization*. They are in your organization straight away, and you can add them to your events. Nothing changes for them except that your events appear in their event switcher.
+- **Super-admins** tick a person's organizations on their page (**Organizations**), the same way as for team accounts.
+- **Remove from an organization** (on their page): their past events there stay as history, they leave its upcoming events, and their files stay theirs. Staff can only *Delete person* when the person is in just their organization.
+- **Their files go with them.** Files they upload are approved by, and stay in the library of, the organization of the event they uploaded for, and they can use them in any of their events. On each event they pick from that event's organization's library (plus what is shared with it), never another organization's.
+- Staff only see a person's events and uploads in their own organizations.
+
+## Guest accounts (email and password)
+
+On their page a person can choose **Create an account**: an email and a password (at least 8 characters). Then they can sign in at **`/me/`** on any phone or computer without their link, and the password also unlocks their link on a new device instead of the PIN. Their link keeps working either way. Staff can set or correct the email on the person's page; if they forget the password, **Reset password** on their page clears it and signs out every device, and they choose a new one after opening their link with their PIN.
 
 The agent of a location receives its active events that are on, ended yesterday, or start within the next two weeks (`VITRINE_PRESYNC_DAYS`), and downloads their files **before the day**. Events that are on today come first, so the tablets open on them. The "ready for tomorrow?" alert runs the day before an event starts. Add someone to next month's event in Geneva and their files are on the Geneva vMix PC as soon as that event is within the window.
 

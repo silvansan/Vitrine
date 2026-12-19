@@ -2058,3 +2058,151 @@ class DownloadTests(TestCase):
         self.assertContains(page, "Download the agent v0.1.35")
         self.assertContains(page, "Companion module v0.1.1")
         self.assertContains(page, "v0.1.35 available")
+
+
+@override_settings(MEDIA_ROOT=TMP / "media", UPLOAD_TMP_ROOT=TMP / "media" / "incoming")
+class PortablePeopleTests(TestCase):
+    """Guests can belong to several organizations, keep their link and files, and have an account."""
+
+    def setUp(self):
+        today = timezone.localdate()
+        self.a = Organization.objects.create(name="Alpha")
+        self.b = Organization.objects.create(name="Beta")
+        self.a_event = Service.objects.create(
+            name="Alpha night", starts_on=today, ends_on=today,
+            location=Location.objects.create(organization=self.a, name="Alpha hall"),
+        )
+        self.b_event = Service.objects.create(
+            name="Beta camp", starts_on=today + timedelta(days=3), ends_on=today + timedelta(days=3),
+            location=Location.objects.create(organization=self.b, name="Beta hall"),
+        )
+        self.maria = Person.objects.create(organization=self.a, name="Maria")
+        self.mine = MediaAsset.objects.create(
+            owner_name="Maria", uploaded_by=self.maria, organization=self.a, original_name="me.jpg", kind="photo",
+            status="ready", approval="approved", sha256="x", processed_size=1,
+        )
+        self.a_banner = MediaAsset.objects.create(
+            owner_name="Alpha", organization=self.a, original_name="alpha.jpg", kind="photo",
+            status="ready", approval="approved", sha256="y", processed_size=1,
+        )
+        self.b_banner = MediaAsset.objects.create(
+            owner_name="Beta", organization=self.b, original_name="beta.jpg", kind="photo",
+            status="ready", approval="approved", sha256="z", processed_size=1,
+        )
+
+    def staff(self, name, *orgs):
+        user = User.objects.create_user(name, password="pw-long-enough", is_staff=True)
+        for org in orgs:
+            org.staff.add(user)
+        self.client.login(username=name, password="pw-long-enough")
+        return user
+
+    def library(self, event):
+        state = self.client.get(f"/g/{self.maria.token}/api/state?e={event.pk}").json()
+        return {a["id"] for a in state["library"]}
+
+    def test_home_organization_is_a_membership(self):
+        self.assertEqual(list(self.maria.organizations.all()), [self.a])
+
+    def test_joining_keeps_link_and_files_and_scopes_library(self):
+        token = self.maria.token
+        self.maria.join(self.b)
+        Guest.objects.create(service=self.a_event, person=self.maria)
+        Guest.objects.create(service=self.b_event, person=self.maria)
+        self.maria.refresh_from_db()
+        self.assertEqual(self.maria.token, token)
+        enter_pin(self.client, self.maria)
+        page = self.client.get(f"/g/{token}/")
+        self.assertContains(page, "Alpha night")
+        self.assertContains(page, "Beta camp")  # switcher across organizations
+        # Her own file goes with her; each event shows its own organization's library.
+        self.assertEqual(self.library(self.a_event), {self.mine.pk, self.a_banner.pk})
+        self.assertEqual(self.library(self.b_event), {self.mine.pk, self.b_banner.pk})
+        # She can't put Alpha's banner in Beta's set.
+        state = self.client.post(
+            f"/g/{token}/api/set/add?e={self.b_event.pk}",
+            json.dumps({"asset_ids": [self.a_banner.pk, self.mine.pk]}), content_type="application/json",
+        ).json()
+        self.assertEqual([a["id"] for a in state["set"]], [self.mine.pk])
+
+    def test_leaving_keeps_history_and_files(self):
+        today = timezone.localdate()
+        old = Service.objects.create(name="Alpha old", starts_on=today - timedelta(days=30), ends_on=today - timedelta(days=30),
+                                     location=self.a_event.location)
+        Guest.objects.create(service=old, person=self.maria)
+        Guest.objects.create(service=self.a_event, person=self.maria)
+        self.maria.join(self.b)
+        self.assertEqual(self.maria.leave(self.a), 1)
+        self.maria.refresh_from_db()
+        self.assertEqual(self.maria.organization, self.b)  # new home
+        self.assertEqual(list(self.maria.organizations.all()), [self.b])
+        self.assertEqual([g.service for g in self.maria.participations()], [old])
+        Guest.objects.create(service=self.b_event, person=self.maria)
+        enter_pin(self.client, self.maria)
+        self.assertIn(self.mine.pk, self.library(self.b_event))
+
+    def test_staff_add_someone_by_email_or_link(self):
+        self.maria.email = "Maria@Example.com"
+        self.maria.save()
+        self.assertEqual(self.maria.email, "maria@example.com")
+        self.staff("beta", self.b)
+        self.assertEqual(self.client.get(f"/manage/people/{self.maria.pk}/").status_code, 404)
+        self.client.post("/manage/people/", {"action": "add_existing", "who": "maria@example.com"})
+        self.assertTrue(self.maria.organizations.filter(pk=self.b.pk).exists())
+        page = self.client.get(f"/manage/people/{self.maria.pk}/")
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Also in 1 other organization")
+        # Beta's staff can't delete her (she is also in Alpha), only remove her from Beta.
+        self.client.post(f"/manage/people/{self.maria.pk}/", {"action": "delete"})
+        self.assertTrue(Person.objects.filter(pk=self.maria.pk).exists())
+        self.client.post(f"/manage/people/{self.maria.pk}/", {"action": "leave_org", "org_id": self.a.pk})
+        self.assertTrue(self.maria.organizations.filter(pk=self.a.pk).exists())  # not theirs to touch
+        self.client.post(f"/manage/people/{self.maria.pk}/", {"action": "leave_org", "org_id": self.b.pk})
+        self.assertFalse(self.maria.organizations.filter(pk=self.b.pk).exists())
+        # By link.
+        self.client.post("/manage/people/", {"action": "add_existing", "who": f"https://x.example/g/{self.maria.token}/?e=3"})
+        self.assertTrue(self.maria.organizations.filter(pk=self.b.pk).exists())
+
+    def test_superuser_ticks_organizations(self):
+        User.objects.create_superuser("boss", password="pw-long-enough")
+        self.client.login(username="boss", password="pw-long-enough")
+        Guest.objects.create(service=self.a_event, person=self.maria)
+        self.client.post(f"/manage/people/{self.maria.pk}/", {"action": "set_orgs", "org": [self.b.pk]})
+        self.assertEqual(list(self.maria.organizations.all()), [self.b])
+        self.assertFalse(Guest.objects.filter(person=self.maria, service=self.a_event).exists())
+
+    def test_account_and_sign_in(self):
+        Guest.objects.create(service=self.a_event, person=self.maria)
+        enter_pin(self.client, self.maria)
+        base = f"/g/{self.maria.token}/"
+        self.assertContains(self.client.get(base), "Create an account")
+        bad = self.client.post(base + "account", {"email": "maria@example.com", "password": "short", "password2": "short"})
+        self.assertContains(bad, "at least 8 characters")
+        done = self.client.post(base + "account", {"email": "maria@example.com", "password": "a good passphrase", "password2": "a good passphrase"})
+        self.assertContains(done, "Account saved")
+        self.maria.refresh_from_db()
+        self.assertTrue(self.maria.has_account)
+        # A new device: sign in at /me/ without the link.
+        from django.test import Client
+
+        phone = Client()
+        self.assertContains(phone.post("/me/", {"email": "maria@example.com", "password": "nope"}), "email or password", status_code=401)
+        self.assertContains(phone.post("/me/", {"email": "nobody@example.com", "password": "nope"}), "email or password", status_code=401)
+        response = phone.post("/me/", {"email": "MARIA@example.com", "password": "a good passphrase"})
+        self.assertRedirects(response, base, fetch_redirect_response=False)
+        self.assertContains(phone.get(base), "Alpha night")
+        # Another device can use the password instead of the PIN on the link.
+        laptop = Client()
+        self.assertEqual(laptop.post(base, {"pin": "a good passphrase"}).status_code, 302)
+        # Changing the account needs the current password.
+        wrong = self.client.post(base + "account", {"email": "m@example.com", "current": "nope"})
+        self.assertContains(wrong, "current password")
+
+    def test_email_is_unique(self):
+        self.maria.email = "maria@example.com"
+        self.maria.save()
+        john = Person.objects.create(organization=self.b, name="John")
+        Guest.objects.create(service=self.b_event, person=john)
+        enter_pin(self.client, john)
+        taken = self.client.post(f"/g/{john.token}/account", {"email": "maria@example.com", "password": "a good passphrase", "password2": "a good passphrase"})
+        self.assertContains(taken, "already used")

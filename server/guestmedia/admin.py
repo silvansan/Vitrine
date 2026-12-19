@@ -42,10 +42,18 @@ class AliasInline(admin.TabularInline):
 
 @admin.register(Person)
 class PersonAdmin(admin.ModelAdmin):
-    list_display = ["name", "organization", "can_upload", "can_browse", "expires_at"]
-    list_filter = ["organization"]
-    search_fields = ["name"]
+    list_display = ["name", "organization", "email", "can_upload", "can_browse", "expires_at"]
+    list_filter = ["organizations"]
+    search_fields = ["name", "email"]
     readonly_fields = ["token"]
+    exclude = ["password", "pin_hash"]
+    filter_horizontal = ["organizations"]
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        person = form.instance
+        if person.organization_id:
+            person.organizations.add(person.organization_id)  # the home organization is always one of them
     inlines = [AliasInline]
 
 
