@@ -3,6 +3,7 @@ from functools import wraps
 
 from django.contrib.admin.views.decorators import staff_member_required
 from django.http import Http404
+from django.shortcuts import redirect
 
 from .models import Organization
 
@@ -34,7 +35,7 @@ def org_view(view):
         request.orgs = list(user_orgs(request.user))
         request.org = current_org(request)
         if request.org is None:
-            raise Http404("Your account isn't in any organization yet. Ask an admin to add you.")
+            return redirect("manage-join")  # not in any organization yet: ask to join one
         return view(request, *args, **kwargs)
 
     return wrapper

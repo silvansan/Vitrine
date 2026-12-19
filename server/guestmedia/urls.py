@@ -50,6 +50,7 @@ urlpatterns = [
     path("manage/move/download/<str:token>/<str:filename>", transfer_views.move_download, name="manage-move-download"),
     path("manage/move/upload/", tus.import_collection, name="manage-move-upload"),
     path("manage/move/upload/<uuid:upload_id>", tus.import_resource, name="manage-move-upload-resource"),
+    path("manage/join/", account_views.join, name="manage-join"),
     path("manage/team/", account_views.team, name="manage-team"),
     path("manage/team/<int:pk>/", account_views.team_member, name="manage-team-member"),
     path("manage/switch-org", manage_views.switch_org, name="manage-switch-org"),

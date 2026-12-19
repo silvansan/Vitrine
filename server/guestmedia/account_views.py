@@ -2,6 +2,7 @@
 import secrets
 
 from django.contrib import messages
+from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.password_validation import validate_password
@@ -10,8 +11,8 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
-from .models import Organization
-from .orgs import org_view
+from .models import JoinRequest, Organization
+from .orgs import org_view, user_orgs
 
 User = get_user_model()
 
@@ -52,6 +53,67 @@ def account(request):
     return render(request, "guestmedia/manage/account.html", {"password_form": password_form})
 
 
+MAX_PENDING_JOINS = 3
+
+
+@staff_member_required
+def join(request):
+    """Signed in, but not in any organization yet: ask a superuser to be added to one."""
+    user = request.user
+    if user.is_superuser or user_orgs(user).exists():
+        return redirect("manage-dashboard")
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "request":
+            org = Organization.objects.filter(pk=request.POST.get("organization") or 0).first()
+            pending = JoinRequest.objects.filter(user=user, status=JoinRequest.PENDING)
+            if org is None:
+                messages.error(request, "Choose an organization.")
+            elif pending.filter(organization=org).exists():
+                messages.info(request, f"You already asked to join {org.name}.")
+            elif pending.count() >= MAX_PENDING_JOINS:
+                messages.error(request, "Wait for an answer to your other requests first.")
+            else:
+                join_request = JoinRequest.objects.create(user=user, organization=org,
+                                                          note=request.POST.get("note", "").strip()[:300])
+                from . import alerts
+
+                try:
+                    alerts.join_requested(join_request)
+                except Exception:
+                    import logging
+
+                    logging.getLogger(__name__).exception("join request alert failed")
+                messages.success(request, f"Request sent. You'll get access to {org.name} once an admin approves it.")
+        elif action == "cancel":
+            JoinRequest.objects.filter(user=user, status=JoinRequest.PENDING, pk=request.POST.get("id") or 0).delete()
+            messages.success(request, "Request withdrawn.")
+        return redirect("manage-join")
+    requests_ = list(JoinRequest.objects.filter(user=user).select_related("organization")[:10])
+    asked = {r.organization_id for r in requests_ if r.status == JoinRequest.PENDING}
+    return render(request, "guestmedia/manage/join.html", {
+        "join_requests": requests_,
+        "organizations": Organization.objects.exclude(pk__in=asked).order_by("name"),
+        "bare": True,
+    })
+
+
+def _decide_join(request, approve):
+    join_request = JoinRequest.objects.select_related("organization", "user").filter(pk=request.POST.get("id") or 0).first()
+    if join_request is None:
+        return
+    who = request.user.get_full_name() or request.user.get_username()
+    if join_request.decide(approve, f"{who} on the Team page"):
+        action = "added to" if approve else "not added to"
+        messages.success(request, f"{join_request.user.get_username()} {action} {join_request.organization.name}.")
+    else:
+        messages.info(request, f"That request was already answered ({join_request.outcome()}).")
+    from . import config, telegram
+
+    if config.telegram_token():
+        telegram.resolve_later.delay("join", [join_request.pk], join_request.outcome())
+
+
 def _superuser_only(request):
     if not request.user.is_superuser:
         raise Http404()
@@ -65,6 +127,9 @@ def _superuser_count():
 def team(request):
     """All staff accounts (superusers)."""
     _superuser_only(request)
+    if request.method == "POST" and request.POST.get("action") in ("join_approve", "join_deny"):
+        _decide_join(request, request.POST["action"] == "join_approve")
+        return redirect("manage-team")
     if request.method == "POST":
         username = request.POST.get("username", "").strip()[:150]
         email = request.POST.get("email", "").strip()[:254]
@@ -95,6 +160,7 @@ def team(request):
     users = User.objects.filter(is_staff=True).prefetch_related("vitrine_orgs").order_by("-is_active", "username")
     return render(request, "guestmedia/manage/team.html", {
         "users": users, "organizations": Organization.objects.all(),
+        "join_requests": JoinRequest.objects.filter(status=JoinRequest.PENDING).select_related("user", "organization"),
     })
 
 

@@ -18,7 +18,7 @@
   </form>
   {% elif request.org %}<span class="org-name">{{ request.org.name }}</span>{% endif %}
   {% url 'manage-dashboard' as u_events %}{% url 'manage-people' as u_people %}{% url 'manage-library' as u_library %}{% url 'manage-agents' as u_agents %}{% url 'manage-organization' as u_org %}{% url 'manage-settings' as u_settings %}{% url 'manage-team' as u_team %}{% url 'manage-account' as u_account %}
-  <nav aria-label="Sections">
+  {% if not bare %}<nav aria-label="Sections">
     <a href="{{ u_events }}"{% if request.path == u_events or '/manage/event/' in request.path %} aria-current="page"{% endif %}>Events</a>
     <a href="{{ u_people }}"{% if u_people in request.path %} aria-current="page"{% endif %}>People</a>
     <a href="{{ u_library }}"{% if u_library in request.path or '/manage/asset/' in request.path %} aria-current="page"{% endif %}>Library</a>
@@ -29,7 +29,7 @@
     <a href="{{ u_account }}"{% if u_account in request.path %} aria-current="page"{% endif %}>My account</a>
     <a href="/admin/">Admin</a>
     <a href="{% url 'docs-home' %}">Docs</a>
-  </nav>
+  </nav>{% endif %}
   <form method="post" action="{% url 'logout' %}" class="logout">{% csrf_token %}<button type="submit" class="btn small" title="Signed in as {{ user.get_username }}">Sign out<span class="who"> {{ user.get_username }}</span></button></form>
 </header>
 <main class="page">
@@ -40,7 +40,7 @@
   {% endif %}
   {% block content %}{% endblock %}
 </main>
-<script src="{% static 'guestmedia/progress.js' %}" data-url="{% url 'manage-progress' %}" defer></script>
+{% if not bare %}<script src="{% static 'guestmedia/progress.js' %}" data-url="{% url 'manage-progress' %}" defer></script>{% endif %}
 <script>
 (function () {
   // On phones the section bar scrolls sideways: keep the current section in view.

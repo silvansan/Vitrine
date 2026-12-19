@@ -127,7 +127,7 @@ def check_links():
 def process_updates():
     """Handle everything the bot received since last time, once (a lock keeps two processes apart):
     - "/start <code>" from a chat that is being linked (Organization → Connect Telegram);
-    - presses on the Approve / Reject buttons under upload alerts.
+    - presses on the buttons under upload alerts, screen requests and join requests.
     """
     if not cache.add("vitrine:tg:lock", 1, 30):
         return {}
@@ -308,9 +308,46 @@ def handle_control_button(press, action, set_id, chat_id, who, message):
     resolve("control", [media_set.pk], outcome, chat_id=chat_id, message_id=message.get("message_id"))
 
 
+def send_join_request(chat_id, join, text):
+    """A staff account asks to join an organization: Approve / Deny buttons (superusers' chats only)."""
+    from . import alerts
+
+    markup = {"inline_keyboard": [[
+        {"text": "✅ Approve", "callback_data": f"ja:{join.pk}"},
+        {"text": "❌ Deny", "callback_data": f"jd:{join.pk}"},
+        {"text": "Open", "url": alerts.manage_url("/manage/team/")},
+    ]]}
+    sent = api("sendMessage", chat_id=chat_id, text=text[:1000], reply_markup=markup)
+    return remember("join", join.pk, chat_id, sent, text[:1000])
+
+
+def handle_join_button(press, action, pk, chat_id, who, message):
+    from . import alerts
+    from .models import JoinRequest
+
+    join = JoinRequest.objects.select_related("organization", "user").filter(pk=int(pk) if pk.isdigit() else 0).first()
+    if join is None:
+        api("answerCallbackQuery", callback_query_id=press["id"], text="That request doesn't exist any more.")
+        return
+    if chat_id not in alerts.superuser_chats():
+        api("answerCallbackQuery", callback_query_id=press["id"], text="Not allowed from this chat.", show_alert="true")
+        return
+    join.decide(action == "ja", f"{who} in Telegram")
+    outcome = join.outcome()
+    api("answerCallbackQuery", callback_query_id=press["id"], text=outcome[:190])
+    text = (message.get("text") or "").rstrip()
+    try:
+        api("editMessageText", chat_id=chat_id, message_id=message.get("message_id"),
+            reply_markup={"inline_keyboard": []}, text=f"{text}\n{outcome}"[:1000])
+    except TelegramError:
+        pass
+    resolve("join", [join.pk], outcome, chat_id=chat_id, message_id=message.get("message_id"))
+
+
 def handle_button(press):
-    """A press on Approve / Reject (uploads) or Allow / Refuse (control requests).
-    Only counts from the organization's own linked chat."""
+    """A press on Approve / Reject (uploads), Allow / Refuse (control requests) or Approve / Deny (join requests).
+    Uploads and screen requests count only from the organization's own linked chat, join requests
+    only from a chat of an organization with a superuser on its staff."""
     from .models import MediaAsset
 
     data = press.get("data") or ""
@@ -320,6 +357,9 @@ def handle_button(press):
     action, _, pk = data.partition(":")
     if action in ("ca", "cr"):
         handle_control_button(press, action, pk, chat_id, who, message)
+        return
+    if action in ("ja", "jd"):
+        handle_join_button(press, action, pk, chat_id, who, message)
         return
     asset = MediaAsset.all_objects.filter(pk=int(pk) if pk.isdigit() else 0).select_related("organization").first()
     if action not in ("a", "r") or asset is None or asset.organization is None:

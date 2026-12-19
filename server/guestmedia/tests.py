@@ -1097,6 +1097,94 @@ class NonSuperuserStaffTests(TestCase):
         self.assertEqual(self.client.get("/manage/team/").status_code, 404)
 
 
+class JoinRequestTests(TestCase):
+    """Staff in no organization sign in, ask to join one, and a superuser answers in Telegram or on Team."""
+
+    def setUp(self):
+        from unittest import mock
+
+        from .models import SiteSettings
+
+        site = SiteSettings.load()
+        site.telegram_bot_token = "123:abc"
+        site.save()
+        self.admin = User.objects.create_superuser("admin", "a@example.org", "pw-long-enough")
+        self.main = Organization.objects.create(name="Main", notify_telegram_chat="-100")
+        self.main.staff.add(self.admin)
+        self.other = Organization.objects.create(name="Other", notify_telegram_chat="-200")  # no superuser there
+        self.newbie = User.objects.create_user("newbie", password="pw-long-enough", is_staff=True)
+        self.calls = []
+
+        def fake_api(method, token=None, **params):
+            self.calls.append((method, params))
+            return {"message_id": len(self.calls)} if method == "sendMessage" else True
+
+        patcher = mock.patch("guestmedia.telegram.api", side_effect=fake_api)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def press(self, data, chat_id):
+        from . import telegram
+
+        telegram.handle_button({"id": "q1", "data": data, "from": {"first_name": "Silvan"},
+                                "message": {"message_id": 1, "chat": {"id": chat_id}, "text": "asks"}})
+
+    def ask(self, org, note=""):
+        from .models import JoinRequest
+
+        self.client.login(username="newbie", password="pw-long-enough")
+        self.client.post("/manage/join/", {"action": "request", "organization": org.pk, "note": note})
+        return JoinRequest.objects.filter(user=self.newbie, organization=org).first()
+
+    def test_ask_and_approve_in_telegram(self):
+        self.client.login(username="newbie", password="pw-long-enough")
+        self.assertRedirects(self.client.get("/manage/"), "/manage/join/")
+        page = self.client.get("/manage/join/")
+        self.assertContains(page, "Other")
+        self.assertNotContains(page, "Locations &amp; tablets")  # no sections they can't open yet
+        join = self.ask(self.other, "Camera operator")
+        self.assertEqual(join.status, "pending")
+        sent = [p for m, p in self.calls if m == "sendMessage"]
+        self.assertEqual([p["chat_id"] for p in sent], ["-100"])  # only the superuser's chat
+        self.assertIn("newbie asks to join Other", sent[0]["text"])
+        self.assertIn("Camera operator", sent[0]["text"])
+        buttons = [b.get("callback_data") for b in sent[0]["reply_markup"]["inline_keyboard"][0]]
+        self.assertEqual(buttons[:2], [f"ja:{join.pk}", f"jd:{join.pk}"])
+        # Asking twice for the same organization doesn't send it again.
+        self.ask(self.other)
+        self.assertEqual(len([m for m, p in self.calls if m == "sendMessage"]), 1)
+        # A press from a chat without a superuser doesn't count.
+        self.press(f"ja:{join.pk}", -200)
+        join.refresh_from_db()
+        self.assertEqual(join.status, "pending")
+        self.press(f"ja:{join.pk}", -100)
+        join.refresh_from_db()
+        self.assertEqual((join.status, join.decided_by), ("approved", "Silvan in Telegram"))
+        self.assertTrue(self.other.staff.filter(pk=self.newbie.pk).exists())
+        self.assertTrue(any(m == "editMessageText" and "Approved by Silvan" in p["text"] for m, p in self.calls))
+        # Now they're in: the backend opens, and the join page sends them there.
+        self.assertEqual(self.client.get("/manage/").status_code, 200)
+        self.assertRedirects(self.client.get("/manage/join/"), "/manage/")
+        # A second press changes nothing.
+        self.press(f"jd:{join.pk}", -100)
+        join.refresh_from_db()
+        self.assertEqual(join.status, "approved")
+
+    def test_deny_on_team_page(self):
+        join = self.ask(self.main)
+        self.client.login(username="admin", password="pw-long-enough")
+        self.assertContains(self.client.get("/manage/"), "1 asking to join")
+        self.assertContains(self.client.get("/manage/team/"), "newbie")
+        self.client.post("/manage/team/", {"action": "join_deny", "id": join.pk})
+        join.refresh_from_db()
+        self.assertEqual(join.status, "denied")
+        self.assertFalse(self.main.staff.filter(pk=self.newbie.pk).exists())
+        # The Telegram message loses its buttons.
+        self.assertTrue(any(m == "editMessageText" and "Denied by admin" in p["text"] for m, p in self.calls))
+        self.client.login(username="newbie", password="pw-long-enough")
+        self.assertContains(self.client.get("/manage/join/"), "Denied")
+
+
 class DeletePersonKeepsFilesTests(TestCase):
     def test_files_stay_in_the_library(self):
         User.objects.create_superuser("admin", "a@example.org", "pw-long-enough")

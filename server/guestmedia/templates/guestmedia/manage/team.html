@@ -4,6 +4,27 @@
 <h1>Team</h1>
 <p class="muted">Staff accounts that can sign in to <code>/manage/</code>. Staff see the organizations they belong to; superusers see all of them, and Team and Settings.</p>
 
+{% if join_requests %}
+<section class="card highlight" id="join-requests">
+  <h2>Asking to join</h2>
+  <table class="table">
+    <thead><tr><th>Account</th><th>Organization</th><th>Asked</th><th></th></tr></thead>
+    <tbody>
+    {% for r in join_requests %}
+      <tr>
+        <td>{{ r.user.get_username }}{% if r.user.get_full_name %} <span class="muted">{{ r.user.get_full_name }}</span>{% endif %}{% if r.user.email %} <span class="muted">{{ r.user.email }}</span>{% endif %}{% if r.note %}<br><span class="muted">“{{ r.note }}”</span>{% endif %}</td>
+        <td>{{ r.organization.name }}</td>
+        <td>{{ r.created|date:"d M Y H:i" }}</td>
+        <td><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="id" value="{{ r.pk }}">
+          <button class="btn small primary" name="action" value="join_approve">Approve</button>
+          <button class="btn small" name="action" value="join_deny">Deny</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
 <section class="card">
   <table class="table">
     <thead><tr><th>Account</th><th>Organizations</th><th>Last sign-in</th></tr></thead>
