@@ -189,3 +189,10 @@ body.viewer-open{overflow:hidden}
 .clip-editor .marker{padding:4px 10px;cursor:pointer;font:inherit;font-size:13px}
 .clip-error{color:#C4352D;font-size:13px}
 .clip-error:empty{display:none}
+/* Account page: Telegram card; Report page; "forgot" links */
+.pin-app{flex-direction:column;gap:16px}
+.tg-card h2{font-size:18px;margin:0 0 8px}
+.pin-card .secondary{min-height:48px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+.linkish{background:none;border:0;padding:0;margin-top:12px;color:var(--subtle);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
+.pin-forgot{text-align:center;max-width:380px}
+.report-text{width:100%;box-sizing:border-box;padding:12px;font:inherit;font-size:16px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text);resize:vertical}

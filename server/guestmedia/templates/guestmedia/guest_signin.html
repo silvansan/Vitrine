@@ -18,6 +18,7 @@
     <input name="email" type="email" class="pin-again" maxlength="254" autocomplete="username" placeholder="{% t "Email" %}" aria-label="{% t "Email" %}" value="{{ email }}" required autofocus>
     <input name="password" type="password" class="pin-again" maxlength="128" autocomplete="current-password" placeholder="{% t "Password" %}" aria-label="{% t "Password" %}" required>
     <button type="submit" class="primary pin-go">{% t "Open my set" %}</button>
+    <p class="pin-help"><a href="{% url 'guest-forgot' %}">{% t "Forgot your password?" %}</a></p>
     <p class="pin-help">{% t "No account yet? Open the link you received, then choose Create an account. Forgot your password? Ask the production team to reset it." %}</p>
   </form>
 </div>

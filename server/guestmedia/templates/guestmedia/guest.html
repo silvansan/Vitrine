@@ -36,6 +36,7 @@
     <div class="guest-links">
       <a href="{% url 'guest-change-pin' person.token %}">{% t "Change my PIN" %}</a>
       <a href="{% url 'guest-account' person.token %}">{% if person.has_account %}{% t "My account" %}{% else %}{% t "Create an account" %}{% endif %}</a>
+      <a href="{% url 'guest-report' person.token %}?e={{ service.pk }}">{% t "Report a problem" %}</a>
       <form method="post" action="{% url 'guest-sign-out' person.token %}" class="sign-out-device" data-confirm="{% t "Sign out this phone? You will need your PIN to open your set again." %}"
             onsubmit="return confirm(this.dataset.confirm)">
         {% csrf_token %}<button type="submit">{% t "Not your phone? Sign out here" %}</button>

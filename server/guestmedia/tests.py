@@ -2206,3 +2206,139 @@ class PortablePeopleTests(TestCase):
         enter_pin(self.client, john)
         taken = self.client.post(f"/g/{john.token}/account", {"email": "maria@example.com", "password": "a good passphrase", "password2": "a good passphrase"})
         self.assertContains(taken, "already used")
+
+
+@override_settings(MEDIA_ROOT=TMP / "media", UPLOAD_TMP_ROOT=TMP / "media" / "incoming")
+class GuestTelegramAndReportTests(TestCase):
+    """Guests connect their own Telegram (sign-in links, notices) and can report to the super-admins."""
+
+    def setUp(self):
+        from unittest import mock
+
+        from django.core.cache import cache
+
+        from .models import SiteSettings
+
+        cache.clear()
+        site = SiteSettings.load()
+        site.telegram_bot_token = "123:abc"
+        site.save()
+        self.org = Organization.objects.create(name="Main", notify_telegram_chat="-100")
+        today = timezone.localdate()
+        self.event = Service.objects.create(name="Sunday", starts_on=today, ends_on=today,
+                                            location=Location.objects.create(organization=self.org, name="Hall"))
+        self.person = make_guest(self.event, "Maria").person
+        self.base = f"/g/{self.person.token}/"
+        self.calls = []
+        self.updates = []
+
+        def fake_api(method, token=None, files=None, **params):
+            self.calls.append((method, params))
+            if method == "getMe":
+                return {"username": "vitrine_bot", "first_name": "Vitrine"}
+            if method == "getUpdates":
+                if "offset" in params:
+                    self.updates = [u for u in self.updates if u["update_id"] >= params["offset"]]
+                    return []
+                return list(self.updates)
+            return {"message_id": 1, "chat": {"id": params.get("chat_id")}}
+
+        patcher = mock.patch("guestmedia.telegram.api", side_effect=fake_api)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def sent_to(self, chat):
+        return [p["text"] for m, p in self.calls if m == "sendMessage" and str(p.get("chat_id")) == str(chat)]
+
+    def connect(self):
+        enter_pin(self.client, self.person)
+        page = self.client.post(self.base + "account", {"action": "telegram_connect"})
+        self.assertContains(page, "https://t.me/vitrine_bot?start=")
+        code = page.content.decode().split("?start=")[1].split('"')[0]
+        self.updates = [{"update_id": 1, "message": {"text": f"/start {code}", "chat": {"id": 777, "type": "private", "first_name": "Maria"}}}]
+        self.assertEqual(self.client.get(self.base + "telegram-check").json()["status"], "linked")
+        self.person.refresh_from_db()
+
+    def test_connect_and_get_told_about_events(self):
+        self.connect()
+        self.assertEqual(self.person.telegram_chat, "777")
+        self.assertIn("Hi Maria", self.sent_to(777)[0])
+        self.assertContains(self.client.get(self.base + "account"), "Disconnect Telegram")
+        from .manage_views import add_to_event
+
+        later = Service.objects.create(name="Camp", location=self.event.location)
+        add_to_event(self.person, later)
+        self.assertIn("You're in Camp", self.sent_to(777)[-1])
+        self.client.post(self.base + "account", {"action": "telegram_disconnect"})
+        self.person.refresh_from_db()
+        self.assertEqual(self.person.telegram_chat, "")
+
+    def test_groups_cannot_be_a_guests_chat(self):
+        enter_pin(self.client, self.person)
+        page = self.client.post(self.base + "account", {"action": "telegram_connect"})
+        code = page.content.decode().split("?start=")[1].split('"')[0]
+        self.updates = [{"update_id": 1, "message": {"text": f"/start {code}", "chat": {"id": -5, "type": "group", "title": "Team"}}}]
+        from .telegram import process_updates
+
+        process_updates()
+        self.person.refresh_from_db()
+        self.assertEqual(self.person.telegram_chat, "")
+
+    def test_forgot_password_link_by_telegram(self):
+        from django.test import Client
+
+        self.connect()
+        self.person.email = "maria@example.com"
+        self.person.set_password("old passphrase")
+        self.person.save()
+        phone = Client()
+        self.assertContains(phone.post("/me/forgot", {"email": "maria@example.com"}), "Check Telegram")
+        self.assertContains(phone.post("/me/forgot", {"email": "nobody@example.com"}), "Check Telegram")  # same answer
+        link = [t for t in self.sent_to(777) if "/me/t/" in t][-1]
+        path = "/me/t/" + link.split("/me/t/")[1].split()[0]
+        self.assertContains(phone.get(path), "Continue")  # a link preview doesn't use it up
+        response = phone.post(path)
+        self.assertRedirects(response, self.base + "account", fetch_redirect_response=False)
+        # A new password without the old one, right after following the link.
+        done = phone.post(self.base + "account", {"email": "maria@example.com", "password": "new passphrase", "password2": "new passphrase"})
+        self.assertContains(done, "Account saved")
+        self.person.refresh_from_db()
+        self.assertTrue(self.person.check_password("new passphrase"))
+        # The link works once.
+        self.assertEqual(Client().post(path).status_code, 410)
+
+    def test_forgot_pin_link_from_pin_screen(self):
+        from django.test import Client
+
+        self.connect()
+        phone = Client()
+        self.assertContains(phone.get(self.base), "Get a sign-in link on Telegram")
+        phone.post(self.base + "forgot")
+        link = [t for t in self.sent_to(777) if "/me/t/" in t][-1]
+        path = "/me/t/" + link.split("/me/t/")[1].split()[0]
+        self.assertRedirects(phone.post(path), self.base, fetch_redirect_response=False)
+        self.assertContains(phone.get(self.base), "Sunday")
+
+    def test_report_reaches_superusers(self):
+        from django.core import mail
+
+        boss = User.objects.create_superuser("boss", password="pw-long-enough", email="boss@example.com")
+        self.org.staff.add(boss)
+        enter_pin(self.client, self.person)
+        self.assertContains(self.client.get(self.base), "Report a problem")
+        self.assertContains(self.client.post(self.base + f"report?e={self.event.pk}", {"text": ""}), "Write a few words")
+        page = self.client.post(self.base + f"report?e={self.event.pk}", {"text": "The video has no sound"})
+        self.assertContains(page, "Thank you")
+        from .models import GuestReport
+
+        report = GuestReport.objects.get()
+        self.assertEqual((report.person, report.event), (self.person, self.event))
+        self.assertIn("The video has no sound", self.sent_to(-100)[-1])
+        self.assertIn("Report from Maria", self.sent_to(-100)[-1])
+        # Super-admins see it on Team and mark it handled.
+        self.client.login(username="boss", password="pw-long-enough")
+        self.assertContains(self.client.get("/manage/team/"), "The video has no sound")
+        self.client.post("/manage/team/", {"action": "report_handled", "id": report.pk})
+        report.refresh_from_db()
+        self.assertTrue(report.handled)
+        del mail.outbox[:]

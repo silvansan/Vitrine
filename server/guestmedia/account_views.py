@@ -130,6 +130,12 @@ def team(request):
     if request.method == "POST" and request.POST.get("action") in ("join_approve", "join_deny"):
         _decide_join(request, request.POST["action"] == "join_approve")
         return redirect("manage-team")
+    if request.method == "POST" and request.POST.get("action") == "report_handled":
+        from .models import GuestReport
+
+        GuestReport.objects.filter(pk=request.POST.get("id")).update(handled=True)
+        messages.success(request, "Report marked as handled.")
+        return redirect(reverse("manage-team") + "#reports")
     if request.method == "POST":
         username = request.POST.get("username", "").strip()[:150]
         email = request.POST.get("email", "").strip()[:254]
@@ -161,7 +167,14 @@ def team(request):
     return render(request, "guestmedia/manage/team.html", {
         "users": users, "organizations": Organization.objects.all(),
         "join_requests": JoinRequest.objects.filter(status=JoinRequest.PENDING).select_related("user", "organization"),
+        "reports": _open_reports(),
     })
+
+
+def _open_reports():
+    from .models import GuestReport
+
+    return GuestReport.objects.filter(handled=False).select_related("person", "event")[:50]
 
 
 @org_view

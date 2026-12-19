@@ -114,6 +114,13 @@ def upcoming_events(org):
 def add_to_event(person, event):
     guest, created = Guest.objects.get_or_create(service=event, person=person)
     guest.get_set()
+    if created and person.telegram_chat:
+        from . import telegram
+
+        where = f" at {event.location.name}" if event.location_id else ""
+        telegram.tell_person.delay(
+            person.pk, f"📅 You're in {event.name} ({event.when}){where}. Pick your files: {person.link_for(event=event)}"
+        )
     return guest, created
 
 
