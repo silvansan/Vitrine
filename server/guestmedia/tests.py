@@ -1080,6 +1080,23 @@ class EditDeleteTests(TestCase):
         self.assertTrue(Organization.objects.filter(pk=self.org.pk).exists())  # has a location, people, files
 
 
+class NonSuperuserStaffTests(TestCase):
+    """Staff accounts that aren't super-admins get the backend pages, not a server error."""
+
+    def test_backend_pages_load(self):
+        org = Organization.objects.create(name="Main")
+        loc = Location.objects.create(organization=org, name="Hall")
+        event = Service.objects.create(name="Camp", location=loc)
+        staff = User.objects.create_user("staff", password="pw-long-enough", is_staff=True)
+        org.staff.add(staff)
+        self.client.login(username="staff", password="pw-long-enough")
+        for url in ["/manage/", "/manage/people/", "/manage/library/", "/manage/organization/",
+                    "/manage/agents/", "/manage/account/", f"/manage/event/{event.pk}/"]:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        # Super-admin pages stay hidden.
+        self.assertEqual(self.client.get("/manage/team/").status_code, 404)
+
+
 class DeletePersonKeepsFilesTests(TestCase):
     def test_files_stay_in_the_library(self):
         User.objects.create_superuser("admin", "a@example.org", "pw-long-enough")
