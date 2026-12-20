@@ -687,6 +687,25 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request, _ *store.Sc
 		http.NotFound(w, r)
 		return
 	}
+	if r.PathValue("kind") == "thumb" {
+		// A small PNG for controller buttons (Bitfocus Companion): ?w=72&h=41&dim=0.
+		bw, bh, dim, sized, err := buttonImageSize(r.URL.Query())
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if sized {
+			b, err := buttonImage(path, bw, bh, dim)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+			w.Header().Set("Cache-Control", "private, max-age=604800")
+			_, _ = w.Write(b)
+			return
+		}
+	}
 	w.Header().Set("Cache-Control", "private, max-age=604800")
 	http.ServeFile(w, r, path)
 }
