@@ -89,6 +89,8 @@ The module lives in its own repo, [silvansan/companion-module-vitrine](https://g
 
 A key acts like a back tablet. It is sent as `Authorization: Bearer vik_…` or, for the WebSocket, as `/ws?key=vik_…`. Besides the tablet endpoints, integrations can address files by number: `POST /api/take {"guest": 2, "file": 3, "from": "start"|"resume"}` (1-based, in tablet order, counting only files on this PC; a clip counts as its own file and plays from its mark in to its mark out) and `POST /api/pulpit {"guest": 2}`.
 
+File buttons in Companion show the file's picture (photo, video frame or audio card). The module fetches it as a small PNG from `GET /m/thumb/{id}?w=72&h=41&dim=0` (`w`, `h` up to 512 pixels, scaled to cover and cropped in the middle; `dim` darkens it by 0–90 %). Without `w`/`h` the address gives the tablet's JPEG as before. Agents older than this give only the JPEG, so the buttons stay text-only until the agent is updated.
+
 ## Files on disk
 
 ```
