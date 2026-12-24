@@ -55,7 +55,7 @@ All of these are in **Open settings… → Connection** (the first two) and **Mo
 | Media folder | `media_dir` | Where files are kept; vMix plays them from here. Use a local disk |
 | vMix address | `vmix_url` | Keep `http://127.0.0.1:8088` when the agent runs on the vMix PC |
 | Tablet port | `listen` | Port for the tablets (default 8090) |
-| Address in pairing QR codes | `advertise_ip` | Empty = detect (Tailscale addresses are skipped) |
+| Network the tablets use | `advertise_adapter`, `advertise_ip` | The address in the QR codes and the tablet link. *Automatic* prefers a network with a router over VPNs, virtual machines and separate NDI/Dante networks (Tailscale is skipped). If it picks the wrong one, choose the network adapter: its address is followed when it changes. *Another address…* sets a fixed one (`advertise_ip`) |
 | vMix Mix parameter offset | `mix_param_offset` | vMix's API `Mix` parameter = mix number + this. With `-1`, Mix 2 is sent as `Mix=1`. Check with **Show default on the projector**; if the wrong mix switches, try `0` |
 | Download limit while live | `live_throttle_kbps` | KB/s while something is on the projector; `0` = no limit |
 

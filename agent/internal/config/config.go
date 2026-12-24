@@ -30,6 +30,9 @@ type Config struct {
 	Listen string `json:"listen"`
 	// LAN address shown in pairing QR codes. Empty = detect.
 	AdvertiseIP string `json:"advertise_ip"`
+	// Network adapter whose address goes in the QR codes when AdvertiseIP is empty
+	// (its name in Windows, e.g. "Ethernet 2"). Empty = pick the most likely one.
+	AdvertiseAdapter string `json:"advertise_adapter,omitempty"`
 	// The vMix API's Mix parameter is the mix number plus this offset (Mix 2 -> 1 by default).
 	MixParamOffset int `json:"mix_param_offset"`
 	// Download speed limit while something is live, in KB/s. 0 = no limit.

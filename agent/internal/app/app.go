@@ -41,7 +41,6 @@ type App struct {
 	cancel   context.CancelFunc
 	refresh  chan struct{}
 	ctx      context.Context
-	lanIP    atomic.Value
 	lastVers int
 	flushMu  sync.Mutex
 	upd      *updates
@@ -54,7 +53,6 @@ func New(cfg *config.Config) (*App, error) {
 	}
 	a := &App{Cfg: cfg, Store: st, refresh: make(chan struct{}, 1)}
 	a.API = serverapi.New(cfg.ServerURL, cfg.AgentToken)
-	a.lanIP.Store(a.detectIP())
 	a.srvErr.Store("")
 
 	a.Engine = &engine.Engine{VMix: vmix.New(cfg.VMixURL), Store: st, Cfg: cfg, Resolve: a.resolve}
@@ -74,7 +72,7 @@ func New(cfg *config.Config) (*App, error) {
 	a.Web = &web.Server{
 		Cfg: cfg, Store: st, Engine: a.Engine, Syncer: a.Syncer, API: a.API, Version: Version,
 		ServerOnline: a.online.Load,
-		LANIP:        func() string { return a.lanIP.Load().(string) },
+		LANIP:        a.detectIP,
 		TriggerSync:  func() { a.Syncer.Trigger(a.ctx) },
 		ServerError:  func() string { return a.srvErr.Load().(string) },
 		Restart:      a.Restart,
@@ -145,7 +143,7 @@ func (a *App) detectIP() string {
 	if a.Cfg.AdvertiseIP != "" {
 		return a.Cfg.AdvertiseIP
 	}
-	return netutil.LANIP()
+	return netutil.Pick(netutil.Addresses(), a.Cfg.AdvertiseAdapter)
 }
 
 func (a *App) resolve(id int64) (*engine.Media, bool) {
@@ -273,7 +271,6 @@ func (a *App) heartbeatLoop(ctx context.Context) {
 	ticker := time.NewTicker(20 * time.Second)
 	defer ticker.Stop()
 	for {
-		a.lanIP.Store(a.detectIP())
 		status := a.Engine.Status()
 		used := a.Engine.TakeUsed()
 		if used == nil {
@@ -281,7 +278,7 @@ func (a *App) heartbeatLoop(ctx context.Context) {
 		}
 		payload := map[string]any{
 			"version":     Version,
-			"lan_ip":      a.lanIP.Load().(string),
+			"lan_ip":      a.detectIP(),
 			"listen_port": a.Cfg.ListenPort(),
 			"vmix": map[string]any{
 				"ok": status.VMixOK, "version": status.VMixVersion, "inputs_ok": status.InputsOK,

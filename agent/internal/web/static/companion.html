@@ -24,6 +24,11 @@
       <input type="password" id="c-token" placeholder="vta_… (from the backend: Agents &amp; tablets)" autocomplete="off" spellcheck="false">
       <span class="hint" id="c-token-hint"></span>
     </div>
+    <div class="field">
+      <label class="label" for="c-net">Network the tablets use (address in the QR codes)</label>
+      <select id="c-net"></select>
+      <input type="text" id="c-ip" placeholder="192.168.1.20" aria-label="Fixed address in the QR codes" spellcheck="false" hidden>
+    </div>
     <details>
       <summary class="label" style="cursor:pointer;padding:6px 0">More connection settings</summary>
       <div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
@@ -42,10 +47,6 @@
           </div>
         </div>
         <div class="inline">
-          <div class="field">
-            <label class="label" for="c-ip">Address in pairing QR codes (empty = detect)</label>
-            <input type="text" id="c-ip" spellcheck="false">
-          </div>
           <div class="field">
             <label class="label" for="c-offset">vMix Mix parameter offset</label>
             <input type="number" id="c-offset" step="1">
