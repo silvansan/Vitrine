@@ -122,6 +122,25 @@
   });
 
   /* Connection settings (config.json) */
+  // Which address goes in the QR codes: automatic, one network adapter, or a typed address.
+  function renderNetworks(c) {
+    var addresses = c.addresses || [];
+    var adapter = c.advertise_ip ? '' : (c.advertise_adapter || '');
+    var seen = {};
+    var html = option('', 'Automatic' + (addresses.length ? ' (now ' + addresses[0].adapter + ': ' + addresses[0].ip + ')' : ''), !c.advertise_ip && !adapter);
+    addresses.forEach(function (a) {
+      if (seen['_' + a.adapter]) return; // an adapter's first address is the one used
+      seen['_' + a.adapter] = true;
+      html += option('adapter:' + a.adapter, a.adapter + ': ' + a.ip + (a.description ? ' (' + a.description + ')' : ''), a.adapter === adapter);
+    });
+    if (adapter && !seen['_' + adapter]) html += option('adapter:' + adapter, adapter + ' (not connected right now)', true);
+    html += option('ip', 'Another address…', !!c.advertise_ip);
+    $('c-net').innerHTML = html;
+    $('c-ip').value = c.advertise_ip || '';
+    $('c-ip').hidden = !c.advertise_ip;
+  }
+  $('c-net').addEventListener('change', function () { $('c-ip').hidden = $('c-net').value !== 'ip'; });
+
   function loadConfig() {
     return fetch('/api/companion/config', { cache: 'no-store' }).then(function (r) {
       if (!r.ok) {
@@ -140,7 +159,7 @@
       $('c-media').value = c.media_dir || '';
       $('c-vmix').value = c.vmix_url || '';
       $('c-listen').value = c.listen || '';
-      $('c-ip').value = c.advertise_ip || '';
+      renderNetworks(c);
       $('c-offset').value = c.mix_param_offset;
       $('c-throttle').value = c.live_throttle_kbps;
       $('c-path').textContent = 'Saved in ' + c.path + ' · log: ' + c.log_path;
@@ -167,9 +186,11 @@
 
   function saveConfig(force) {
     $('conn-error').textContent = force ? 'Saving…' : 'Checking the connection…';
+    var net = $('c-net').value;
     var body = {
       server_url: $('c-server').value, agent_token: $('c-token').value, media_dir: $('c-media').value,
-      vmix_url: $('c-vmix').value, listen: $('c-listen').value, advertise_ip: $('c-ip').value,
+      vmix_url: $('c-vmix').value, listen: $('c-listen').value, advertise_ip: net === 'ip' ? $('c-ip').value : '',
+      advertise_adapter: net.indexOf('adapter:') === 0 ? net.slice(8) : '',
       mix_param_offset: parseInt($('c-offset').value, 10) || 0, live_throttle_kbps: parseInt($('c-throttle').value, 10) || 0
     };
     fetch('/api/companion/config' + (force ? '?force=1' : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

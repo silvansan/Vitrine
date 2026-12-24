@@ -29,6 +29,7 @@ import (
 	"github.com/silvansan/vitrine/agent/internal/config"
 	"github.com/silvansan/vitrine/agent/internal/engine"
 	"github.com/silvansan/vitrine/agent/internal/model"
+	"github.com/silvansan/vitrine/agent/internal/netutil"
 	"github.com/silvansan/vitrine/agent/internal/pairing"
 	"github.com/silvansan/vitrine/agent/internal/serverapi"
 	"github.com/silvansan/vitrine/agent/internal/store"
@@ -1102,10 +1103,13 @@ type configView struct {
 	VMixURL          string `json:"vmix_url"`
 	Listen           string `json:"listen"`
 	AdvertiseIP      string `json:"advertise_ip"`
+	AdvertiseAdapter string `json:"advertise_adapter"`
 	MixParamOffset   int    `json:"mix_param_offset"`
 	LiveThrottleKBps int    `json:"live_throttle_kbps"`
 	Path             string `json:"path"`
 	LogPath          string `json:"log_path"`
+	// This PC's addresses, the one automatic detection picks first.
+	Addresses []netutil.Address `json:"addresses"`
 }
 
 func (s *Server) handleConfigGet(w http.ResponseWriter, r *http.Request, _ *store.Screen) {
@@ -1115,8 +1119,9 @@ func (s *Server) handleConfigGet(w http.ResponseWriter, r *http.Request, _ *stor
 		prefix = c.AgentToken[:12]
 	}
 	writeJSON(w, configView{ServerURL: c.ServerURL, TokenSet: c.Configured(), TokenPrefix: prefix, MediaDir: c.MediaDir,
-		VMixURL: c.VMixURL, Listen: c.Listen, AdvertiseIP: c.AdvertiseIP, MixParamOffset: c.MixParamOffset,
-		LiveThrottleKBps: c.LiveThrottleKBps, Path: c.Path, LogPath: filepath.Join(c.DataDir, "agent.log")})
+		VMixURL: c.VMixURL, Listen: c.Listen, AdvertiseIP: c.AdvertiseIP, AdvertiseAdapter: c.AdvertiseAdapter, MixParamOffset: c.MixParamOffset,
+		LiveThrottleKBps: c.LiveThrottleKBps, Path: c.Path, LogPath: filepath.Join(c.DataDir, "agent.log"),
+		Addresses: netutil.Addresses()})
 }
 
 func (s *Server) handleConfigSave(w http.ResponseWriter, r *http.Request, _ *store.Screen) {
@@ -1127,6 +1132,7 @@ func (s *Server) handleConfigSave(w http.ResponseWriter, r *http.Request, _ *sto
 		VMixURL          string `json:"vmix_url"`
 		Listen           string `json:"listen"`
 		AdvertiseIP      string `json:"advertise_ip"`
+		AdvertiseAdapter string `json:"advertise_adapter"`
 		MixParamOffset   int    `json:"mix_param_offset"`
 		LiveThrottleKBps int    `json:"live_throttle_kbps"`
 	}
@@ -1146,6 +1152,7 @@ func (s *Server) handleConfigSave(w http.ResponseWriter, r *http.Request, _ *sto
 		next.Listen = ":" + next.Listen
 	}
 	next.AdvertiseIP = strings.TrimSpace(body.AdvertiseIP)
+	next.AdvertiseAdapter = body.AdvertiseAdapter
 	next.MixParamOffset = body.MixParamOffset
 	next.LiveThrottleKBps = body.LiveThrottleKBps
 	if err := next.Validate(); err != nil {

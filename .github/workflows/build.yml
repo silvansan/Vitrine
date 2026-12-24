@@ -75,6 +75,22 @@ jobs:
             e2e/out/*.log
           if-no-files-found: ignore
 
+  # Finding the PC's network address uses the Windows API, so test it on Windows.
+  agent-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache-dependency-path: agent/go.sum
+      - run: go test -v ./internal/netutil
+
   agent:
     runs-on: ubuntu-latest
     defaults:
