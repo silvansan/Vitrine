@@ -81,6 +81,7 @@ func New(cfg *config.Config) (*App, error) {
 		SaveClip:     a.saveClip,
 		Updates:      a,
 	}
+	a.Web.Init()
 	var lastCatalog atomic.Int64
 	a.Syncer.OnChanged = func() {
 		// Coalesce catalog reloads while many files arrive.

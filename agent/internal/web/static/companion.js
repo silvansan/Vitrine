@@ -144,8 +144,11 @@
   function loadConfig() {
     return fetch('/api/companion/config', { cache: 'no-store' }).then(function (r) {
       if (!r.ok) {
-        // Opened from the back tablet: connection settings and the log stay on the vMix PC.
+        // Opened from the back tablet: connection settings, API keys and the log stay on the vMix PC.
+        $('pc-url').textContent = 'http://localhost:' + (location.port || 80) + '/companion';
+        $('pc-only').hidden = false;
         $('connection').hidden = true;
+        $('keys').hidden = true;
         $('log-box').hidden = true;
         $('btn-restart').hidden = true;
         return null;
@@ -232,9 +235,42 @@
     });
   });
 
+  /* Copying. Browsers offer the clipboard API only on https and localhost, so at
+     the PC's network IP (plain http) this falls back to copying a selection. */
+  function copySelection(text) {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.readOnly = true;
+    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(area);
+    area.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (err) { /* not allowed */ }
+    area.remove();
+    return ok;
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return copySelection(text); });
+    }
+    return Promise.resolve(copySelection(text));
+  }
+  var pillTimer = null;
+  function showPill(text) {
+    $('copied-pill').textContent = text;
+    clearTimeout(pillTimer);
+    pillTimer = setTimeout(function () { $('copied-pill').textContent = ''; }, 4000);
+  }
+  $('btn-key-copy').addEventListener('click', function () {
+    copyText($('key-value').textContent).then(function (ok) {
+      showPill(ok ? 'API key copied' : 'Couldn\u2019t copy: select the key and press Ctrl+C');
+    });
+  });
+
   /* Integration API keys */
   function loadKeys() {
-    return fetch('/api/companion/keys', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (keys) {
+    return fetch('/api/companion/keys', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (keys) {
+      if (!keys) return;
       $('key-list').innerHTML = keys.length ? keys.map(function (k) {
         var used = k.last_used && k.last_used.indexOf('0001') !== 0 ? new Date(k.last_used).toLocaleString() : 'never';
         return '<tr><td>' + h(k.name) + '</td><td><code>' + h(k.prefix) + '…</code></td><td>last used: ' + h(used) +
@@ -248,6 +284,9 @@
       $('key-value').textContent = res.key;
       $('key-box').hidden = false;
       $('key-name').value = '';
+      copyText(res.key).then(function (ok) {
+        showPill(ok ? 'API key created and copied' : 'API key created. Press Copy key to copy it');
+      });
       loadKeys();
     });
   });

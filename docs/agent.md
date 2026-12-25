@@ -63,7 +63,7 @@ Command line, if you ever need it (as administrator): `vitrine-agent setup` (sam
 
 ## 3. Companion (tray icon → Open settings)
 
-The companion is a page at `http://127.0.0.1:8090/companion`; the back tablet can open it too, without the Connection section and the log. It sets, for this PC:
+The companion is a page at `http://127.0.0.1:8090/companion` (on the vMix PC, its own network IP works too); the back tablet can open it as well, without the Connection section, the API keys and the log. It sets, for this PC:
 
 - **Session**: which active service the tablets show.
 - **Projector output**: the mix the tablets switch.
@@ -83,7 +83,7 @@ The tray icon turns red while guest media is live and grey when vMix or the agen
 
 The module lives in its own repo, [silvansan/companion-module-vitrine](https://github.com/silvansan/companion-module-vitrine): guest buttons, file buttons for the selected guest, Clear screen, play/pause/seek, markers, pulpit page, and variables like `live_kind` for triggers (dim the lights and open the Wing playback channel while a video plays).
 
-1. On the settings page, under **Integrations**, click **Create API key** and copy it (it is shown once; only its hash is stored). **Revoke** stops it at once.
+1. On the settings page, under **Integrations**, click **Create API key**. The key is copied right away, and **Copy key** copies it again (it is shown once; only its hash is stored). **Revoke** stops it at once.
 2. Download the module: `https://<your server>/download/companion` (or **Download the Companion module** on **Locations & tablets**) gives the `.tgz` of its latest release. In Companion, import it (**Modules → Import module package**), add a **Vitrine** connection with the agent address, port 8090 and the key.
 3. If Companion runs on another PC, the agent must listen on the LAN (`"listen": "0.0.0.0:8090"` under Connection settings; the installer's firewall rule already allows port 8090).
 
