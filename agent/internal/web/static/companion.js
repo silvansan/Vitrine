@@ -144,8 +144,11 @@
   function loadConfig() {
     return fetch('/api/companion/config', { cache: 'no-store' }).then(function (r) {
       if (!r.ok) {
-        // Opened from the back tablet: connection settings and the log stay on the vMix PC.
+        // Opened from the back tablet: connection settings, API keys and the log stay on the vMix PC.
+        $('pc-url').textContent = 'http://localhost:' + (location.port || 80) + '/companion';
+        $('pc-only').hidden = false;
         $('connection').hidden = true;
+        $('keys').hidden = true;
         $('log-box').hidden = true;
         $('btn-restart').hidden = true;
         return null;
@@ -234,7 +237,8 @@
 
   /* Integration API keys */
   function loadKeys() {
-    return fetch('/api/companion/keys', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (keys) {
+    return fetch('/api/companion/keys', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (keys) {
+      if (!keys) return;
       $('key-list').innerHTML = keys.length ? keys.map(function (k) {
         var used = k.last_used && k.last_used.indexOf('0001') !== 0 ? new Date(k.last_used).toLocaleString() : 'never';
         return '<tr><td>' + h(k.name) + '</td><td><code>' + h(k.prefix) + '…</code></td><td>last used: ' + h(used) +

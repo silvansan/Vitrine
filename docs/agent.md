@@ -63,7 +63,7 @@ Command line, if you ever need it (as administrator): `vitrine-agent setup` (sam
 
 ## 3. Companion (tray icon → Open settings)
 
-The companion is a page at `http://127.0.0.1:8090/companion`; the back tablet can open it too, without the Connection section and the log. It sets, for this PC:
+The companion is a page at `http://127.0.0.1:8090/companion` (on the vMix PC, its own network IP works too); the back tablet can open it as well, without the Connection section, the API keys and the log. It sets, for this PC:
 
 - **Session**: which active service the tablets show.
 - **Projector output**: the mix the tablets switch.

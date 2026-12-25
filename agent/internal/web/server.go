@@ -100,7 +100,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(static))))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		if isLoopback(r) {
+		if fromThisPC(r) {
 			http.Redirect(w, r, "/companion", http.StatusFound)
 			return
 		}
@@ -166,13 +166,22 @@ func logRequests(next http.Handler) http.Handler {
 
 // ---------- auth ----------
 
-func isLoopback(r *http.Request) bool {
+// fromThisPC reports whether the browser runs on the vMix PC: it connects through
+// localhost, or from the same address of this PC that it connects to.
+func fromThisPC(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return false
 	}
 	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	local, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	return ok && local.IP.Equal(ip)
 }
 
 // integrationKey returns the key sent as "Authorization: Bearer vik_…" or ?key=.
@@ -275,7 +284,7 @@ func (s *Server) screenOnly(h handler) http.HandlerFunc {
 func (s *Server) adminOnly(h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sc := s.screenFor(r)
-		if !isLoopback(r) && (sc == nil || sc.Role != "back") {
+		if !fromThisPC(r) && (sc == nil || sc.Role != "back") {
 			writeError(w, http.StatusForbidden, "Only on the vMix PC or the back tablet.")
 			return
 		}
@@ -286,7 +295,7 @@ func (s *Server) adminOnly(h handler) http.HandlerFunc {
 // localOnly is for things only the vMix PC itself may see (the agent token, the log).
 func (s *Server) localOnly(h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !isLoopback(r) {
+		if !fromThisPC(r) {
 			writeError(w, http.StatusForbidden, "Only on the vMix PC itself.")
 			return
 		}
@@ -297,7 +306,7 @@ func (s *Server) localOnly(h handler) http.HandlerFunc {
 func (s *Server) screenOrAdmin(h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sc := s.screenFor(r)
-		if sc == nil && !isLoopback(r) {
+		if sc == nil && !fromThisPC(r) {
 			writeError(w, http.StatusUnauthorized, "not paired")
 			return
 		}
@@ -355,7 +364,7 @@ func (s *Server) handleScreen(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCompanion(w http.ResponseWriter, r *http.Request) {
 	sc := s.screenFor(r)
-	if !isLoopback(r) && (sc == nil || sc.Role != "back") {
+	if !fromThisPC(r) && (sc == nil || sc.Role != "back") {
 		http.Error(w, "The companion opens on the vMix PC (http://127.0.0.1"+s.Cfg.Listen+"/companion) or from the back tablet.", http.StatusForbidden)
 		return
 	}
@@ -644,7 +653,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request, sc *sto
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	sc := s.screenFor(r)
-	if sc == nil && !isLoopback(r) {
+	if sc == nil && !fromThisPC(r) {
 		http.Error(w, "not paired", http.StatusUnauthorized)
 		return
 	}
@@ -778,7 +787,7 @@ func (s *Server) handleScreenUpdate(w http.ResponseWriter, r *http.Request, sc *
 	if id == "self" {
 		id = sc.ID
 	}
-	isBack := sc.Role == "back" || isLoopback(r)
+	isBack := sc.Role == "back" || fromThisPC(r)
 	if id != sc.ID && !isBack {
 		writeError(w, http.StatusForbidden, "only the back tablet can change other tablets")
 		return
