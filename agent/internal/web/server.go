@@ -62,6 +62,7 @@ type Server struct {
 	// Called when the back tablet gives or takes back a guest's control.
 	OnControlsChanged func()
 
+	initOnce sync.Once
 	hub      *Hub
 	seenMu   sync.Mutex
 	lastSeen map[string]time.Time
@@ -91,10 +92,18 @@ type handoff struct {
 
 func (s *Server) Hub() *Hub { return s.hub }
 
+// Init prepares what the agent's background loops use. They can run before the
+// server listens, so call it before starting them. Calling it again does nothing.
+func (s *Server) Init() {
+	s.initOnce.Do(func() {
+		s.hub = newHub()
+		s.lastSeen = map[string]time.Time{}
+	})
+}
+
 // Handler builds the HTTP routes.
 func (s *Server) Handler() http.Handler {
-	s.hub = newHub()
-	s.lastSeen = map[string]time.Time{}
+	s.Init()
 	static, _ := fs.Sub(staticFS, "static")
 	mux := http.NewServeMux()
 
