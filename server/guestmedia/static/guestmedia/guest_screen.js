@@ -122,8 +122,8 @@
     var l = LAYOUTS[PER_PAGE][window.innerWidth >= window.innerHeight ? 0 : 1];
     var rows = l[1];
     // fewer rows on a low screen (a phone held sideways)
-    var room = window.innerHeight - 330;
-    while (rows > 1 && room / rows < 120) rows--;
+    var room = window.innerHeight - (window.innerWidth <= 760 ? 220 : 150); // without the header
+    while (rows > 1 && room / rows < 90) rows--;
     return { cols: window.innerWidth < 520 ? Math.min(l[0], 2) : l[0], rows: rows };
   }
 

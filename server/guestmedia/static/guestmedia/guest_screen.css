@@ -64,13 +64,15 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pager .pslider{width:140px;accent-color:currentColor}
 .per-page{height:40px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:inherit;font:inherit;font-size:13px;font-weight:700;padding:0 8px}
 
-/* One strip of columns that slides sideways */
-.grid{--cols:3;--rows:2;--gap:14px;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:repeat(var(--rows),minmax(0,1fr));grid-auto-rows:unset;grid-auto-columns:calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols));gap:var(--gap);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-padding-inline:20px;overscroll-behavior-x:contain;touch-action:pan-x;scrollbar-width:none;min-height:0}
+/* One strip of columns that slides sideways. Tiles never get taller than 4:3, or the pictures
+   would be cropped to thin upright strips. */
+.grid{--cols:3;--rows:2;--gap:14px;grid-auto-flow:column;grid-template-columns:none;--pad:20px;--max-row:calc((100vw - 2*var(--pad) - (var(--cols) - 1)*var(--gap))/var(--cols)*.75);grid-template-rows:repeat(var(--rows),minmax(0,var(--max-row)));align-content:center;grid-auto-rows:unset;grid-auto-columns:calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols));gap:var(--gap);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-padding-inline:20px;overscroll-behavior-x:contain;touch-action:pan-x;scrollbar-width:none;min-height:0}
 .grid::-webkit-scrollbar{display:none}
 .grid>.tile{scroll-snap-align:start;min-height:0}
 .grid.dragging{scroll-snap-type:none;cursor:grabbing}
 .grid.dragging .tile{pointer-events:none}
 .grid.empty-grid{display:flex}
+@media (max-width:760px){.grid{--pad:14px}}
 @media (max-width:700px){.grid{--gap:10px;grid-template-columns:none;grid-auto-rows:unset;scroll-padding-inline:14px}}
 .grid.empty-grid .empty{flex:1}
 

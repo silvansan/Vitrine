@@ -28,7 +28,7 @@
 
   <main class="panel help-body">
     <figure>
-      <a href="{% static 'guestmedia/help/tablet.webp' %}"><img src="{% static 'guestmedia/help/tablet.webp' %}" alt="The pulpit tablet showing a guest's set: six numbered tiles, page arrows at the bottom left and a Clear screen button at the bottom right."></a>
+      <a href="{% static 'guestmedia/help/tablet.webp' %}"><img src="{% static 'guestmedia/help/tablet.webp' %}" alt="The pulpit tablet showing a guest's set: six numbered tiles, page arrows at the bottom and a Clear screen button at the bottom right."></a>
       <figcaption>The pulpit tablet (example pictures).</figcaption>
     </figure>
 
@@ -40,26 +40,26 @@
 
     <section id="pages">
       <h2>2. Changing pages</h2>
-      <p>The tablet shows six files at a time, numbered in the order of <a href="{% url 'guest-page' person.token %}">your set</a>. If you have more than six, use the arrows in the bottom-left corner; <strong>1 / 2</strong> means page one of two.</p>
-      <figure><a href="{% static 'guestmedia/help/pages.webp' %}"><img src="{% static 'guestmedia/help/pages.webp' %}" alt="Page arrows with the text 1 / 1 and a Clear screen button."></a></figure>
+      <p>The tablet shows a few files at a time (usually six), numbered in the order of <a href="{% url 'guest-page' person.token %}">your set</a>. If there are more, slide the pictures sideways or use the arrows at the bottom; the dots show which page you are on. The <strong>6 per page</strong> menu next to them changes how many tiles you see: fewer means bigger pictures.</p>
+      <figure><a href="{% static 'guestmedia/help/pages.webp' %}"><img src="{% static 'guestmedia/help/pages.webp' %}" alt="Bottom of the tablet: page arrows with dots, the 6 per page menu and a Clear screen button."></a></figure>
       <p>Changing pages never changes what is on the screen. Files picked from someone else's uploads show a small <em>from …</em> label.</p>
     </section>
 
     <section id="status">
       <h2>3. Is it live?</h2>
-      <p>The top-right corner always tells you what the room sees:</p>
+      <p>The bottom-left corner always tells you what the room sees:</p>
       <ul>
         <li><span class="dot"></span><strong>Screen shows the banner</strong>: nothing of yours is on screen.</li>
         <li><span class="dot pend"></span><strong>Sending to the screen…</strong>: wait a moment (videos can take a few seconds).</li>
         <li><span class="dot live"></span><strong>A picture / A video is on screen</strong> or <strong>Audio is playing</strong>: it's live.</li>
       </ul>
-      <figure><a href="{% static 'guestmedia/help/top.webp' %}"><img src="{% static 'guestmedia/help/top.webp' %}" alt="Top of the tablet: the name Maria, a green vMix pill and the red text A video is on screen."></a></figure>
+      <figure><a href="{% static 'guestmedia/help/top.webp' %}"><img src="{% static 'guestmedia/help/top.webp' %}" alt="Top of the tablet with the name Maria and a green vMix pill; bottom of the tablet with the red text A video is on screen."></a></figure>
       <p>The tile that is live has a red frame and an <strong>ON SCREEN</strong> label.</p>
     </section>
 
     <section id="vmix">
       <h2>4. Is vMix connected?</h2>
-      <p>vMix is the program that puts your files on the screen. When the team turns the indicator on, you see a small <strong>vMix</strong> pill next to the status: a <span class="dot ok"></span>green dot means everything works, <strong>vMix offline</strong> with a red dot means taps won't reach the screen. Tell the desk.</p>
+      <p>vMix is the program that puts your files on the screen. When the team turns the indicator on, you see a small <strong>vMix</strong> pill at the top right: a <span class="dot ok"></span>green dot means everything works, <strong>vMix offline</strong> with a red dot means taps won't reach the screen. Tell the desk.</p>
       <p>If the tablet shows <strong>Reconnecting to the vMix PC…</strong>, it lost the Wi-Fi for a moment. The desk can always show your files from their own tablet, so just carry on speaking.</p>
     </section>
 
@@ -90,7 +90,7 @@
       <h2>7. Restart a video or play from the start</h2>
       <ul>
         <li><strong>From start</strong> in the playback bar jumps back to 0:00 while it is on screen.</li>
-        <li>If you stopped a video halfway (tap again or Clear screen), its tile shows <strong>Resume 1:23</strong>: tap that to continue where you left off. Tapping the picture itself starts again from the beginning.</li>
+        <li>If you stopped a video halfway (tap again or Clear screen), its tile shows <strong>Resume 1:23</strong> (or just ▶ 1:23 on small tiles): tap that to continue where you left off. Tapping the picture itself starts again from the beginning.</li>
       </ul>
       <figure class="narrow"><a href="{% static 'guestmedia/help/resume.webp' %}"><img src="{% static 'guestmedia/help/resume.webp' %}" alt="A video tile with a Resume 0:04 button and a … button."></a></figure>
     </section>

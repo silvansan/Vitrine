@@ -315,43 +315,33 @@
     html += a.thumb ? '<img src="' + h(a.thumb) + '" alt="" draggable="false" loading="lazy">' : (sound ? ICON.note : video ? ICON.video : ICON.photo);
     if (!back) html += '<span class="ov ov-num">' + (index + 1) + '</span>';
     if (!a.ready) html += '<span class="ov ov-wait">Downloading…</span>';
-    if (video && state !== 'live') html += '<span class="ov ov-dur">' + fmt(length) + '</span>';
     if (clip && !state) html += '<span class="ov ov-clip">' + h(clipText(entry.entry)) + '</span>';
     if (state === 'pending') html += '<span class="ov ov-tag pend"><span class="d"></span>SENDING…</span>';
     if (state === 'live') {
       if (audioOnly) html += '<span class="ov ov-tag live"><span class="d"></span>' + (back ? 'PLAYING · AUDIO' : 'PLAYING') + '</span>';
       else html += '<span class="ov ov-tag live"><span class="d"></span>' + (back ? 'LIVE · MIX ' + h(eng().mix) : 'ON SCREEN') + '</span>';
-      if (back) html += '<span class="ov ov-hint">' + (audioOnly ? 'Tap again to stop' : 'Tap again to return to default') + '</span>';
-      if (video) html += '<span class="ov ov-bar"><span id="tile-bar" style="width:' + progressPct() + '%"></span></span>';
-    }
-    if (!back && a.owner && entry.set && a.owner !== entry.set.guest && !(state === 'live' && video)) {
-      html += '<span class="ov ov-from">from ' + h(a.owner) + '</span>';
     }
     html += '</button>';
 
+    // Names, length and buttons lie over the bottom of the picture, so the picture gets the whole tile.
+    var text = '';
     if (back) {
-      html += '<div class="caption"><div class="txt"><div class="who">' + h(a.owner) + '</div>';
-      if (opts().show_file_names !== false) html += '<div class="file">' + h(a.name) + '</div>';
-      html += '</div>';
-      if (video) {
-        html += '<div class="row" style="flex-shrink:0;gap:6px">';
-        if (saved && state !== 'live') html += '<button type="button" class="small-btn" data-act="resume" data-id="' + entry.id + '"' + ent + '>' + ICON.play + ' Resume ' + fmt(saved - span(entry).start) + '</button>';
-        // The cue panel is also where clips are made (mark in / mark out).
-        html += '<button type="button" class="small-btn sq" data-act="cue" data-id="' + entry.id + '"' + ent + ' aria-label="Cue or clip ' + h(a.name) + '">' + ICON.more + '</button>';
-        html += '</div>';
-      } else {
-        html += '<span class="badge">Photo</span>';
-      }
-      html += '</div>';
-    } else if (!video) {
-      html += '<div class="strip"><span class="t">Photo</span></div>';
-    } else {
-      html += '<div class="strip"><span class="t">' + (clip ? h(entry.entry.label || 'Clip') : sound ? 'Audio' : 'Video') + ' · ' + fmt(length) + '</span>';
-      html += '<span class="row" style="gap:6px">';
-      if (saved && state !== 'live') html += '<button type="button" class="small-btn" data-act="resume" data-id="' + entry.id + '"' + ent + '>' + ICON.play + ' Resume ' + fmt(saved - span(entry).start) + '</button>';
-      if (opts().video_seek) html += '<button type="button" class="small-btn sq" data-act="cue" data-id="' + entry.id + '"' + ent + ' aria-label="Cue ' + h(a.name) + '">' + ICON.more + '</button>';
-      html += '</span></div>';
+      text = '<div class="who">' + h(a.owner) + '</div>';
+      if (state === 'live') text += '<div class="file">' + (audioOnly ? 'Tap again to stop' : 'Tap again to return to default') + '</div>';
+      else if (opts().show_file_names !== false) text += '<div class="file">' + h(a.name) + '</div>';
+    } else if (a.owner && entry.set && a.owner !== entry.set.guest) {
+      text = '<div class="file">from ' + h(a.owner) + '</div>';
     }
+    var buttons = '';
+    if (video && state !== 'live') buttons += '<span class="ov-dur' + (saved ? ' with-resume' : '') + '">' + fmt(length) + '</span>';
+    if (video && saved && state !== 'live') {
+      var at = fmt(saved - span(entry).start);
+      buttons += '<button type="button" class="small-btn" data-act="resume" data-id="' + entry.id + '"' + ent + ' aria-label="Resume ' + at + '">' + ICON.play + '<span class="word">Resume</span> ' + at + '</button>';
+    }
+    // The cue panel is also where clips are made on the back tablet (mark in / mark out).
+    if (video && (back || opts().video_seek)) buttons += '<button type="button" class="small-btn sq" data-act="cue" data-id="' + entry.id + '"' + ent + ' aria-label="' + (back ? 'Cue or clip ' : 'Cue ') + h(a.name) + '">' + ICON.more + '</button>';
+    if (text || buttons) html += '<div class="tile-foot"><div class="txt">' + text + '</div>' + buttons + '</div>';
+    if (state === 'live' && video) html += '<span class="ov ov-bar"><span id="tile-bar" style="width:' + progressPct() + '%"></span></span>';
     html += '</div>';
     return html;
   }
@@ -542,11 +532,9 @@
       }
       html += '<button type="button" class="nav-btn small" data-act="page" data-d="1" aria-label="Next page"' + (ui.page < count - 1 ? '' : ' disabled') + '>' + ICON.right + '</button>';
     }
-    if (isBack()) {
-      html += '<select class="per-page" data-change="per-page" aria-label="Files per page on this tablet">';
-      PAGE_SIZES.forEach(function (n) { html += '<option value="' + n + '"' + (n === perPage() ? ' selected' : '') + '>' + n + ' per page</option>'; });
-      html += '</select>';
-    }
+    html += '<select class="per-page" data-change="per-page" aria-label="Files per page on this tablet">';
+    PAGE_SIZES.forEach(function (n) { html += '<option value="' + n + '"' + (n === perPage() ? ' selected' : '') + '>' + n + ' per page</option>'; });
+    html += '</select>';
     return html + '</div>';
   }
 
@@ -559,28 +547,33 @@
     if (audioState().asset_id) status = { cls: 'live', text: 'Audio is playing' };
     if (e.asset_id) status = { cls: 'live', text: e.kind === 'video' ? 'A video is on screen' : e.kind === 'audio' ? 'Audio is playing' : 'A picture is on screen' };
     if (e.pending_id || audioState().pending_id) status = { cls: 'pend', text: 'Sending to the screen…' };
-    html += '<header class="p-head"><div class="title"><img class="logo-mark" src="/static/logo.svg" alt="" width="28" height="28">' + (o.show_title !== false && set ? h(set.title) : '') +
-      (o.show_title !== false && S.boot.service ? '<div class="p-sub">' + h(eventLabel(S.boot.service)) + (S.boot.location ? ' · ' + h(S.boot.location.name) : '') + '</div>' : '') + '</div>';
-    html += '<div class="row">';
-    if (o.show_status) {
-      html += '<span class="pill"><span class="dot ' + (e.vmix_ok ? 'ok' : 'bad') + '"></span>' + (e.vmix_ok ? 'vMix' : 'vMix offline') + '</span>';
+    html += '<header class="p-head"><div class="title"><img class="logo-mark" src="/static/logo.svg" alt="" width="22" height="22">';
+    if (o.show_title !== false) {
+      if (set) html += '<span class="p-name">' + h(set.title) + '</span>';
+      if (S.boot.service) html += '<span class="p-sub">' + h(eventLabel(S.boot.service)) + (S.boot.location ? ' · ' + h(S.boot.location.name) : '') + '</span>';
     }
-    html += '<div class="p-status ' + status.cls + '"><span class="d"></span>' + status.text + '</div>' + installButton() + fullscreenButton() + '</div></header>';
+    html += '</div>';
     if (o.show_set_switcher && sets().length > 1) {
-      html += '<div class="p-sets"><div class="chips">';
+      html += '<div class="chips">';
       sets().forEach(function (s) {
         html += '<button type="button" class="chip" data-act="local-set" data-set="' + s.id + '" aria-pressed="' + (set && set.id === s.id) + '">' + h(s.guest || s.title) + '</button>';
       });
-      html += '</div></div>';
+      html += '</div>';
     }
+    html += '<div class="p-tools">';
+    if (o.show_status) {
+      html += '<span class="pill"><span class="dot ' + (e.vmix_ok ? 'ok' : 'bad') + '"></span>' + (e.vmix_ok ? 'vMix' : 'vMix offline') + '</span>';
+    }
+    html += installButton() + fullscreenButton() + '</div></header>';
     var grid = renderGrid(itemsPulpit(), set ? 'Nothing in this set yet.' : 'Waiting for the production desk…');
     html += grid.html;
     html += renderTransport();
-    html += '<footer class="foot">' + renderPager(grid.count);
+    html += '<footer class="foot"><div class="p-status ' + status.cls + '"><span class="d"></span><span>' + status.text + '</span></div>' + renderPager(grid.count);
+    html += '<div class="end">';
     if (o.show_clear !== false) {
       html += '<button type="button" class="default-btn" data-act="clear"' + (e.asset_id || e.pending_id ? '' : ' disabled') + '>Clear screen</button>';
     }
-    html += '</footer>';
+    html += '</div></footer>';
     return html;
   }
 
@@ -1285,9 +1278,11 @@
   // Fewer rows when the screen is too low for the chosen layout (phones held sideways).
   function fitRows(grid) {
     var l = layout();
-    var gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
-    var minRow = window.innerWidth < 900 || window.innerHeight < 600 ? 120 : 150;
-    var fit = Math.max(1, Math.min(l.rows, Math.floor((grid.clientHeight + gap) / (minRow + gap))));
+    var cs = getComputedStyle(grid);
+    var gap = parseFloat(cs.rowGap) || 0;
+    var room = grid.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+    var minRow = 80; // still a good finger target with its buttons
+    var fit = Math.max(1, Math.min(l.rows, Math.floor((room + gap) / (minRow + gap))));
     if (fit !== (ui.fitRows || l.rows)) { ui.fitRows = fit; return true; }
     return false;
   }
