@@ -105,6 +105,20 @@ with sync_playwright() as p:
         back.wait_for_function("!document.querySelector('.tile.live')", timeout=15000)
         screen.wait_for_function("document.body.innerText.includes('Screen shows the banner')", timeout=10000)
 
+        step("pulpit: files per page chosen on the tablet itself")
+        pulpit_url = agent_post("/api/companion/pair", {"role": "pulpit", "name": "Pulpit tablet"})["url"]
+        pulpit = new_page(viewport={"width": 1024, "height": 600})
+        pulpit.goto(pulpit_url)
+        pulpit.wait_for_selector(".per-page", timeout=15000)
+        pulpit.select_option(".per-page", "8")
+        pulpit.wait_for_function("getComputedStyle(document.querySelector('.grid')).getPropertyValue('--cols').trim() === '4'")
+        pulpit.reload()  # remembered by the agent
+        pulpit.wait_for_function("(document.querySelector('.per-page') || {}).value === '8'", timeout=15000)
+        pulpit.wait_for_selector(".tile")
+        ratio = pulpit.evaluate("(() => { const r = document.querySelector('.thumb').getBoundingClientRect(); return r.width / r.height; })()")
+        assert 1.2 < ratio < 2, f"the pictures are squeezed: {ratio}"
+        pulpit.screenshot(path=str(OUT / "6-pulpit-8.png"))
+
         step("guest page in German")
         german = new_page(viewport={"width": 390, "height": 844}, extra_http_headers={"Accept-Language": "de"})
         german.goto(guest_url)
