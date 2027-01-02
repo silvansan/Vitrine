@@ -108,7 +108,7 @@ On a phone, `/manage/` shows the sections as a row you swipe sideways, forms one
 
 ## Sharing between organizations
 
-On **Organization**, tick the organizations that may use your shared files, and either share every approved, non-private file or only those you mark **Shared** (library: select files → **Share with other organizations**, or on a file's page). Their staff see them under **Library → Shared with us**, their people under **Shared** in the guest library. Their agents download a shared file only when one of their events uses it. Superusers create organizations and choose each organization's staff accounts there.
+On **Organization**, tick the organizations that may use your shared files, and either share every approved, non-private file or only those you mark **Shared** (library: select files → **Share with other organizations**, or on a file's page). Both are needed: a file marked **Shared** is seen by nobody until an organization is ticked, and a ticked organization sees nothing until files are marked (or everything is shared). The Organization page says how many files are shared now. Sharing goes one way: for both directions, each organization ticks the other. Their staff see them under **Library → Shared with us**, their people under **Shared** in the guest library. Their agents download a shared file only when one of their events uses it. Superusers create organizations and choose each organization's staff accounts there.
 
 ## Library housekeeping (`/manage/library/`)
 

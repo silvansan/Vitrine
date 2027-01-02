@@ -76,7 +76,7 @@
           <span class="pill {{ a.approval }}">{{ a.get_approval_display }}</span>
           {% if a.status != 'ready' %}<span class="pill"{% if a.status == 'processing' %} data-progress-pill="{{ a.pk }}"{% endif %}>{{ a.get_status_display }}</span>{% endif %}
           {% if a.private %}<span class="pill">Private</span>{% endif %}
-          {% if a.shared %}<span class="pill ok">Shared</span>{% endif %}
+          {% if a.shared %}{% if shares_with_nobody and scope != 'shared' %}<span class="pill warn">Shared with nobody yet</span>{% else %}<span class="pill ok">Shared</span>{% endif %}{% endif %}
           {% if scope == 'shared' %}<span class="pill">from {{ a.organization.name }}</span>{% endif %}
           <span class="pill">{% if a.last_used %}Used {{ a.last_used|timesince }} ago{% else %}Never used{% endif %}</span>
         </div>

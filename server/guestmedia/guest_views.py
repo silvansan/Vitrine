@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
@@ -16,6 +16,9 @@ from . import config as vitrine_config
 from . import i18n, pins
 from .files import serve_field
 from .models import Favorite, Guest, Marker, MediaAsset, MediaSet, Person, PersonAlias, SetItem
+
+# Files a guest's library lists at most: this many of the organization's own, and as many shared ones.
+LIBRARY_LIMIT = 400
 
 
 def load_person(token, request=None, check_pin=True):
@@ -484,13 +487,18 @@ def api_state(request, token):
 
     library = []
     if person.can_browse:
+        org = event_org(guest)
         candidates = (
-            MediaAsset.library_for(event_org(guest))
+            MediaAsset.library_for(org)
             .exclude(pk__in=in_set)
             .select_related("service", "organization")
-            .prefetch_related("markers")[:400]
+            .prefetch_related("markers")
         )
-        library = [asset_for_guest(a, guest) for a in candidates]
+        # The newest of each, so a big library of their own doesn't push out what others share.
+        from_others = Q(organization__isnull=False) & ~Q(organization=org)
+        newest = [*candidates.exclude(from_others)[:LIBRARY_LIMIT], *candidates.filter(from_others)[:LIBRARY_LIMIT]]
+        newest.sort(key=lambda a: a.created, reverse=True)
+        library = [asset_for_guest(a, guest) for a in newest]
     own_extra = (
         MediaAsset.objects.filter(uploaded_by=person)
         .exclude(pk__in=in_set)
