@@ -82,6 +82,13 @@ class Organization(models.Model):
     def shares_asset(self, asset):
         return self.share_all or asset.shared
 
+    def shared_assets(self):
+        """The files the organizations we share with can see now."""
+        files = MediaAsset.objects.filter(
+            organization=self, status=MediaAsset.STATUS_READY, approval=MediaAsset.APPROVAL_APPROVED, private=False
+        )
+        return files if self.share_all else files.filter(shared=True)
+
 
 class Location(models.Model):
     """A venue or hall. One location is one agent, which is one vMix PC."""

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from django.contrib.auth.models import User
@@ -479,6 +480,42 @@ class OrganizationTests(TestCase):
         self.org.share_all = True
         self.org.save()
         self.assertEqual(library(), [self.photo.pk])
+
+    def test_shared_files_stay_visible_next_to_a_big_library(self):
+        other = Organization.objects.create(name="Geneva team")
+        loc = Location.objects.create(organization=other, name="Lausanne")
+        john = make_guest(Service.objects.create(name="Lausanne", location=loc), "John")
+        self.org.shares_with.add(other)
+        self.photo.shared = True
+        self.photo.save()
+        newer = [
+            MediaAsset.objects.create(organization=other, original_name=f"{i}.jpg", owner_name="Geneva", kind="photo",
+                                      status=MediaAsset.STATUS_READY, approval=MediaAsset.APPROVAL_APPROVED).pk
+            for i in range(3)
+        ]
+        enter_pin(self.client, john)
+        with patch("guestmedia.guest_views.LIBRARY_LIMIT", 2):
+            library = self.client.get(f"/g/{john.token}/api/state").json()["library"]
+        self.assertEqual([a["id"] for a in library], [newer[2], newer[1], self.photo.pk])
+
+    def test_staff_are_told_who_sees_shared_files(self):
+        other = Organization.objects.create(name="Geneva team")
+        user = User.objects.create_user("tech", password="pw", is_staff=True)
+        self.org.staff.add(user)
+        self.client.login(username="tech", password="pw")
+        share = lambda: self.client.post("/manage/library/", {"action": "share", "ids": [self.photo.pk]}, follow=True)  # noqa: E731
+        response = share()
+        self.assertContains(response, "nobody sees them yet")
+        self.assertContains(response, "Shared with nobody yet")
+        self.assertContains(self.client.get("/manage/organization/"), "1 file ready to share, but no organization is ticked")
+        self.org.shares_with.add(other)
+        response = share()
+        self.assertContains(response, "Shared with Geneva team.")
+        self.assertNotContains(response, "Shared with nobody yet")
+        self.assertContains(self.client.get("/manage/organization/"), "Now shared with the ticked organizations: 1 file.")
+        MediaAsset.objects.filter(pk=self.photo.pk).update(private=True)
+        self.assertContains(share(), "1 of them stay hidden there")
+        self.assertContains(self.client.get("/manage/organization/"), "The ticked organizations see nothing yet")
 
     def test_staff_only_see_their_organization(self):
         other = Organization.objects.create(name="Other")

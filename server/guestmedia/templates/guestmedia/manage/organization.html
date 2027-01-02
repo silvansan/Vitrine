@@ -16,6 +16,9 @@
   </div>
   <p><label><input type="checkbox" name="share_all"{% if org.share_all %} checked{% endif %}> Share every approved, non-private file</label><br>
     <span class="muted">Otherwise only the files marked “Shared” in the library.</span></p>
+  {% if not sharing_ids %}{% if shared_count %}<p class="msg warning">{{ shared_count }} file{{ shared_count|pluralize }} ready to share, but no organization is ticked above, so nobody else sees {{ shared_count|pluralize:"it,them" }}.</p>{% endif %}
+  {% elif shared_count %}<p class="muted">Now shared with the ticked organizations: {{ shared_count }} file{{ shared_count|pluralize }}.</p>
+  {% else %}<p class="msg warning">The ticked organizations see nothing yet: no file is marked “Shared”. Mark files in the <a href="{% url 'manage-library' %}">Library</a>, or tick “Share every approved, non-private file”.</p>{% endif %}
   {% else %}
   <p class="muted">There is no other organization yet.</p>
   {% endif %}

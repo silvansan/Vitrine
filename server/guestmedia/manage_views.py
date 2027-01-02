@@ -520,6 +520,23 @@ def _telegram_answered(asset_ids, decision, user):
         telegram.resolve_later.delay("upload", list(asset_ids), outcome)
 
 
+def _sharing_message(request, org, files):
+    """After marking files shared: who sees them now, or why nobody does."""
+    names = ", ".join(org.shares_with.values_list("name", flat=True))
+    if not names:
+        messages.warning(
+            request,
+            f"Marked as shared, but nobody sees them yet: {org.name} doesn't share with any organization. "
+            "Tick the organizations under Organization → Share our media.",
+        )
+        return
+    hidden = files.count() - org.shared_assets().filter(pk__in=files.values("pk")).count()
+    if hidden:
+        messages.warning(request, f"Shared with {names}. {hidden} of them stay hidden there until they are approved, converted and not private.")
+    else:
+        messages.success(request, f"Shared with {names}.")
+
+
 @org_view
 def library(request):
     org = request.org
@@ -592,7 +609,12 @@ def library(request):
             for asset in selected:
                 asset.shared = action == "share"
                 asset.save(update_fields=["shared"])
-            messages.success(request, "Updated sharing.")
+            if action == "unshare" and org.share_all:
+                messages.warning(request, f"{org.name} shares every approved, non-private file, so these stay visible. Change that under Organization.")
+            elif action == "unshare":
+                messages.success(request, "Updated sharing.")
+            else:
+                _sharing_message(request, org, selected)
         elif action == "reprocess":
             for asset in selected:
                 process_asset.delay(asset.pk)
@@ -619,6 +641,7 @@ def library(request):
             "totals": totals,
             "scope": scope,
             "org": org,
+            "shares_with_nobody": not org.shares_with.exists(),
             "show_trash": show_trash,
             "filters": request.GET,
             "trash_days": settings.VITRINE_TRASH_DAYS,
@@ -894,6 +917,7 @@ def organization(request):
             "others": Organization.objects.exclude(pk=org.pk),
             "sharing_ids": set(org.shares_with.values_list("pk", flat=True)),
             "shared_from": org.shared_from.all(),
+            "shared_count": org.shared_assets().count(),
             "users": get_user_model().objects.filter(is_staff=True).order_by("username") if request.user.is_superuser else [],
             "staff_ids": set(org.staff.values_list("pk", flat=True)),
             "telegram_ready": bool(vitrine_config.telegram_token()),
